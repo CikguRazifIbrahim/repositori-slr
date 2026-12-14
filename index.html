@@ -1662,6 +1662,105 @@ ol.bs-soal-l li{margin-bottom:7px}
 #pdTulis .tul-badan{margin-top:6px}
 #pdTulis .tul-kiri-help,#pdTulis #btnArtTemplat{display:none}
 .pd-tulis-nota{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+/* v1.55.0: tab Bina Bab (mod/bina.js). Subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5. */
+.tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(8,minmax(0,1fr))}
+@media (max-width:1280px){.tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:900px){.tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(2,1fr)}}
+.bn-kepala{margin-bottom:10px}
+.bn-babbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bn-bab{display:flex;flex-direction:column;gap:1px;text-align:left;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;padding:7px 14px;color:var(--fg);cursor:pointer;min-width:128px;font-family:inherit}
+.bn-bab b{font-family:var(--font-display);font-size:14px} .bn-bab span{font-size:12px;color:var(--muted)}
+.bn-bab.on{border-color:var(--accent-line);background:var(--accent-soft)} .bn-bab.on b{color:var(--accent)}
+.bn-bab4{flex:1 1 220px}
+.bn-blok{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:var(--surface)}
+.bn-blok>summary{cursor:pointer;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.bn-blok>summary b{font-family:var(--font-display);font-size:15px} .bn-blok>summary span{font-size:12.5px;color:var(--muted);flex:1 1 320px}
+.bn-blok[open]>summary{border-bottom:1px solid var(--line)}
+.bn-blok>summary{list-style:none} .bn-blok>summary::-webkit-details-marker{display:none}
+.bn-blok>summary b::before{content:"\25B8";display:inline-block;margin-right:7px;color:var(--muted);transition:transform .12s} .bn-blok[open]>summary b::before{transform:rotate(90deg)}
+.bn-blok-isi{padding:12px 14px}
+.bn-blok-isi h4,.bn-isi h4{font-size:13.5px;margin:14px 0 6px;font-family:var(--font-display)}
+.bn-set{border:1px solid var(--line);border-radius:10px;padding:10px 12px 12px;margin:0 0 12px;min-width:0}
+.bn-set legend{font-weight:700;font-size:13.5px;padding:0 6px;font-family:var(--font-display)}
+.bn-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px}
+.bn-grid.tiga{grid-template-columns:repeat(3,minmax(0,1fr))} .bn-grid.enam{grid-template-columns:repeat(6,minmax(0,1fr))}
+.bn-grid .field.lebar{grid-column:1/-1}
+.bn-pu{border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:8px;padding:10px 12px;margin:10px 0}
+.bn-pu-h{display:flex;gap:10px;align-items:center;margin-bottom:8px} .bn-pu-h b{font-family:var(--font-display)} .bn-pu-h span{font-size:12.5px;color:var(--muted)} .bn-pu-h .spacer{flex:1}
+.bn-baris{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:8px 0;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.bn-baris>.bn-grid{flex:1 1 520px} .bn-baris-l{flex:1 1 100%;font-size:13px}
+.bn-semak{display:inline-flex;gap:6px;align-items:center;font-size:13.5px;margin:6px 14px 6px 0}
+.bn-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px} .bn-acts .spacer{flex:1} .bn-acts.hujung{justify-content:flex-end}
+.bn-amaran{background:var(--warn-soft);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.bn-amaran p{margin:0;flex:1 1 420px;font-size:13.5px;line-height:1.45;color:var(--fg)}
+.bn-model{font-size:13.5px;margin:0 0 12px} .bn-kurang{color:var(--bad);font-weight:600}
+.bn-k{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.bn-elemen{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;font-size:13px;margin-top:8px}
+.bn-ayatk,.bn-zhao{background:var(--surface-2);border-radius:8px;padding:8px 10px;font-size:13.5px;line-height:1.5;margin:8px 0 0}
+.bn-cari{flex:1 1 280px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);border-radius:7px;padding:6px 9px;font-size:14px;min-width:0}
+.bn-cari-hasil{margin-top:6px}
+.bn-uji{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:12px}
+.bn-uji-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .bn-uji-h .tag{font-size:12px}
+.bn-uji ul{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.5} .bn-uji .bn-isu{color:var(--warn)}
+.bn-ringkas{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.bn-ringkas-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:10px} .bn-ringkas-h h3{margin:0;font-size:16px;font-family:var(--font-display)}
+.bn-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.bn-tile{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.bn-tile .l{font-size:12.5px;color:var(--muted);font-weight:600} .bn-tile .v{font-size:20px;font-family:var(--font-display);line-height:1.15} .bn-tile .k{font-size:12px;color:var(--muted);line-height:1.35}
+.bn-mesej{margin:12px 0 0;padding-left:20px;font-size:13.5px;line-height:1.6} .bn-mesej li{margin-bottom:6px}
+.bn-tiada{display:inline-block;background:var(--warn-soft);color:var(--fg);border-radius:6px;padding:1px 7px;margin:2px 4px 2px 0;font-size:12.5px} .bn-tiada.pilihan{background:var(--surface-2);color:var(--muted)}
+/* Meter peruntukan: isian membawa status, trek ialah langkah lebih cerah daripada warna yang sama; label status sentiasa bertulis di sebelahnya. */
+.bn-trek{display:inline-block;width:110px;height:8px;border-radius:999px;background:var(--accent-soft);overflow:hidden;flex:none}
+.bn-trek i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+.bn-trek.lebih{background:var(--bad-soft)} .bn-trek.lebih i{background:var(--bad)}
+.bn-trek.kosong{background:var(--surface-2)} .bn-tile .bn-trek.kosong{background:var(--line)}
+.bn-trek.besar{width:100%;height:10px}
+.bn-kads{display:flex;flex-direction:column;gap:6px}
+.bn-kad{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bn-kad.a2{margin-left:22px} .bn-kad.a3{margin-left:44px}
+.bn-kad.luar{border-style:dashed;border-color:var(--warn)}
+.bn-kad>summary{cursor:pointer;display:grid;grid-template-columns:72px minmax(0,1fr) auto 184px;gap:6px 12px;align-items:center;padding:8px 12px;list-style:none}
+.bn-kad>summary::-webkit-details-marker{display:none}
+.bn-kad[open]>summary{border-bottom:1px solid var(--line)}
+.bn-no{font-weight:800;font-family:var(--font-display);font-size:13.5px;color:var(--muted);white-space:nowrap}
+.bn-no::before{content:"\25B8";display:inline-block;margin-right:5px;transition:transform .12s} .bn-kad[open]>summary .bn-no::before{transform:rotate(90deg)}
+.bn-tj{min-width:0;display:flex;flex-direction:column} .bn-tj b{font-size:14px;line-height:1.3} .bn-tj em{font-style:normal;font-size:12px;color:var(--muted)}
+.bn-meter{display:flex;align-items:center;gap:8px} .bn-angka{font-size:12.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:138px;text-align:right}
+.bn-st{font-size:12px;justify-self:end}
+.bn-st.dalam{background:var(--ok-soft);color:var(--ok)} .bn-st.lebih{background:var(--bad-soft);color:var(--bad)} .bn-st.luar{background:var(--warn-soft);color:var(--warn)}
+.bn-isi{padding:12px 14px}
+.bn-nota{margin:0 0 10px;padding:8px 10px 8px 28px;background:var(--warn-soft);border-radius:8px;font-size:13px;line-height:1.5;color:var(--fg)}
+.bn-sempadan{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.bn-sempadan p{margin:0;font-size:13.5px;line-height:1.5} .bn-sempadan p b{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:1px}
+.bn-dua{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.bn-isi .bn-dua h4{margin:0 0 4px;font-size:12.5px} .bn-isi .bn-masuk h4{color:var(--ok)} .bn-isi .bn-jangan h4{color:var(--bad)}
+.bn-dua ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5}
+.bn-ke{display:block;font-size:12.5px;color:var(--muted)}
+.bn-henti{border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.bn-draf-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-top:14px} .bn-isi .bn-draf-h h4{margin:0}
+.bn-draf{border-left:3px solid var(--accent-line);padding:4px 0 4px 12px;margin-top:6px}
+.bn-gerak{margin-bottom:10px}
+.bn-gerak-h{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-size:12.5px;color:var(--muted)} .bn-gerak-h b{color:var(--fg);font-size:13px}
+.bn-gerak p{margin:3px 0 0;font-size:14px;line-height:1.6}
+.bn-senarai{list-style:none;margin:4px 0 0;padding:0;font-size:14px;line-height:1.6}
+.bn-slot{border-radius:4px;padding:0 2px;color:var(--fg)} .bn-slot.isi{background:var(--warn-soft)} .bn-slot.ruj{background:var(--info-soft)}
+.bn-jadual{overflow:auto;margin-top:6px}
+.bn-jadual table{border-collapse:collapse;width:100%;font-size:13px}
+.bn-jadual th,.bn-jadual td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;line-height:1.45}
+.bn-jadual th{background:var(--surface-2);font-weight:700}
+.bn-catatan{font-size:13px;color:var(--warn);margin:8px 0 0}
+.bn-calon{margin-top:12px} .bn-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .bn-chip{cursor:pointer;font-family:inherit}
+.bn-had{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.bn-had input{width:84px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);border-radius:7px;padding:4px 7px;font-size:13px}
+.bn-rajah{margin-top:12px}
+@media (max-width:900px){
+  .bn-grid,.bn-grid.tiga,.bn-grid.enam{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bn-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bn-dua{grid-template-columns:1fr}
+  .bn-kad.a2{margin-left:10px} .bn-kad.a3{margin-left:20px}
+  .bn-kad>summary{grid-template-columns:60px minmax(0,1fr)} .bn-meter,.bn-st{grid-column:2;justify-self:start} .bn-angka{text-align:left;min-width:0}
+}
+@media (max-width:520px){.bn-grid,.bn-grid.tiga,.bn-grid.enam{grid-template-columns:1fr}}
 </style>
 </head>
 <body>

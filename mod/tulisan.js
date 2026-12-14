@@ -8,6 +8,7 @@
    supaya esoknya Prof Dr nampak apa yang sudah ditulis semalam. */
 import { initRamal } from './ramal.js';
 import { initGabung } from './gabung.js';
+import { initBina } from './bina.js';
 
 export function initTulisan(R, konfig) {
   const { $, $$, esc, toast } = R;
@@ -30,6 +31,7 @@ export function initTulisan(R, konfig) {
   const T = { bab: cfg.unitMula, docs: {}, sek: null, timers: {}, loaded: false, bundle: null, cari: '', status: {}, mula: false, draf: false };
   const root = $(cfg.root);
   let Gabung = null; /* tab Draf Tesis (mod/gabung.js), tesis sahaja; ditetapkan selepas fungsi editor ditakrif */
+  let Bina = null; /* tab Bina Bab (mod/bina.js), tesis sahaja */
 
   /* ---- utiliti ---- */
   const hariIni = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -284,7 +286,7 @@ export function initTulisan(R, konfig) {
     opts = opts || {}; const d = doc(n); const s = d.seksyen[id] || { tajuk: '', teks: '', cipta: Date.now(), masa: 0, patah: 0 };
     if (patch && patch.html !== undefined && patch.teks === undefined) patch.teks = teksDariHtml(patch.html);
     if (Gabung) Gabung.catatAsas(n, id, d.seksyen[id] || null); /* asas harian tab Draf Tesis: sebelum suntingan pertama hari ini */
-    const lama = s.patah || 0; Object.assign(s, patch); s.masa = Date.now(); s.patah = s.padam ? 0 : patah(s.teks); d.seksyen[id] = s;
+    const lama = s.patah || 0; Object.assign(s, patch); s.masa = Date.now(); if (s.masaTulis != null) s.masaTulis = null; s.patah = s.padam ? 0 : patah(s.teks); d.seksyen[id] = s;
     if (!d.susunan.includes(id)) d.susunan.push(id);
     catatLog(d, id, s.patah - lama); d.masa = s.masa;
     simpanLokal(n, d); setStatus('Menyimpan');
@@ -372,6 +374,35 @@ export function initTulisan(R, konfig) {
     d.susunan = opts.depan ? baru.concat(lama) : lama.concat(baru); d.templat = true; d.masa = Date.now(); simpanLokal(n, d);
     const patch = { seksyen: {}, susunan: d.susunan, masa: d.masa, templat: true }; baru.forEach(id => { patch.seksyen[id] = d.seksyen[id]; }); simpanAwan(n, patch); return baru.length;
   }
+  /* Bina Bab: cipta seksyen kosong pada kedudukan yang diberi dengan satu simpanan awan. susun: id seksyen sedia ada mengikut urutan baharu,
+     diselangi { tajuk, aras } bagi setiap seksyen baharu. Seksyen sedia ada yang tidak disebut dikekalkan di hujung. */
+  function sisipSeksyen(n, susun) {
+    const d = doc(n); const lama = senarai(n); const kini = Date.now(); const ids = [], baru = [];
+    (susun || []).forEach(x => {
+      if (typeof x === 'string') { if (lama.includes(x) && !ids.includes(x)) ids.push(x); return; }
+      if (!x || !String(x.tajuk || '').trim()) return; let id = idBaru(); while (d.seksyen[id]) id = idBaru();
+      d.seksyen[id] = { tajuk: String(x.tajuk).trim(), teks: '', cipta: kini, masa: kini, patah: 0, aras: Math.max(1, Math.min(ARAS_MAKS, x.aras || 1)), sumber: { jenis: 'templat' } }; ids.push(id); baru.push(id);
+    });
+    if (!baru.length) return [];
+    lama.forEach(id => { if (!ids.includes(id)) ids.push(id); });
+    d.susunan = ids.concat(Object.keys(d.seksyen).filter(k => !ids.includes(k))); d.masa = kini; simpanLokal(n, d);
+    const patch = { seksyen: {}, susunan: d.susunan, masa: d.masa }; baru.forEach(id => { patch.seksyen[id] = d.seksyen[id]; }); simpanAwan(n, patch); return baru;
+  }
+  /* Bina Bab: tulis RAM beberapa seksyen sekali gus dengan satu simpanan awan bagi satu bab. ASAL, kiraan patah dan log harian tidak
+     disentuh kerana draf yang dijana bukan tulisan Prof Dr. Ditolak jika dokumen bab akan menghampiri had saiz dokumen Firestore. */
+  async function tulisRam(n, peta) {
+    flushEditor(); const d = doc(n); const ids = Object.keys(peta || {}).filter(id => d.seksyen[id] && !d.seksyen[id].padam); if (!ids.length) return { ok: false, sebab: 'tiada' };
+    const saiz = s => { try { return new Blob([s]).size; } catch (e) { return s.length; } };
+    const tambah = ids.reduce((j, id) => j + saiz(String(peta[id] || '')) - saiz(String(d.seksyen[id].ram || '')), 0);
+    if (saiz(JSON.stringify(docPersis(d))) + tambah > 900000) return { ok: false, sebab: 'saiz' };
+    /* masa seksyen mesti dikemas kini supaya gabungan dengan salinan awan memilih salinan ini; masaTulis menyimpan masa tulisan terakhir
+       Prof Dr sendiri supaya susunan "Sambung semula" tidak berubah oleh draf yang dijana. */
+    const kini = Date.now(); const sek = {}; ids.forEach(id => { const s = d.seksyen[id]; if (s.masaTulis == null) s.masaTulis = s.masa || 0; s.ram = String(peta[id] || ''); s.masa = kini; sek[id] = s; });
+    d.masa = kini; simpanLokal(n, d);
+    const awan = await simpanAwan(n, { seksyen: sek, susunan: d.susunan, masa: d.masa });
+    renderEditor(); setStatus(awan ? 'Disimpan ' + R.fmtTime(Date.now()) : 'Disimpan pada peranti ini sahaja (awan menolak)');
+    return { ok: true, awan };
+  }
   /* Kali pertama: bab yang belum ada seksyen bertajuk atau bertulisan diisi dengan subtopik proposal secara automatik. */
   function templatAuto() {
     if (!cfg.templatAuto) return;
@@ -413,9 +444,9 @@ export function initTulisan(R, konfig) {
   }
 
   /* ---- paparan ---- */
-  function show() { if (!T.mula) { T.mula = true; (T.loaded ? Promise.resolve() : muatSemua()).then(() => { templatAuto(); renderSemua(); peringatan(); }); if (Gabung) Gabung.muat().then(() => renderBab()).catch(() => {}); } renderSemua(); }
+  function show() { if (!T.mula) { T.mula = true; (T.loaded ? Promise.resolve() : muatSemua()).then(() => { templatAuto(); renderSemua(); peringatan(); }); if (Gabung) Gabung.muat().then(() => renderBab()).catch(() => {}); if (Bina) Bina.muat().catch(() => {}); } renderSemua(); }
   /* Tab Draf Tesis (mod/gabung.js, tesis sahaja): apabila aktif, senarai seksyen dan editor disembunyikan dan panel draf dipaparkan. */
-  function renderDraf() { if (!Gabung) return; const badan = root && root.querySelector('.tul-badan'); const panel = $(I('Draf')); if (badan) badan.hidden = !!T.draf; if (panel) { panel.hidden = !T.draf; if (T.draf === 'ruj') renderRujukan(panel); else if (T.draf) Gabung.render(); } }
+  function renderDraf() { if (!Gabung) return; const badan = root && root.querySelector('.tul-badan'); const panel = $(I('Draf')); if (badan) badan.hidden = !!T.draf; if (panel) { panel.hidden = !T.draf; if (T.draf === 'ruj') renderRujukan(panel); else if (T.draf === 'bina') { if (Bina) Bina.render(); } else if (T.draf) Gabung.render(); } }
   /* v1.52.0: tab Rujukan menu Tesis. Senarai rujukan APA 7 dijana daripada sitasi dalam ASAL semua seksyen Bab 1 hingga Bab 5 yang
      sepadan dengan rekod repositori (medan Rujukan APA 7 rekod), disusun mengikut abjad, dengan bab tempat setiap sumber disitasi.
      Sitasi yang tidak dapat dipadankan disenaraikan berasingan supaya rujukannya ditulis atau rekodnya dibetulkan; sistem tidak mereka
@@ -440,8 +471,8 @@ export function initTulisan(R, konfig) {
   function jumlahPatah(n) { return senarai(n).reduce((s, id) => s + (doc(n).seksyen[id].patah || 0), 0); }
   function renderBab() {
     const el = $(I('Bab')); if (!el) return;
-    el.classList.toggle('enam', !!Gabung); el.classList.toggle('tujuh', !!Gabung);
-    el.innerHTML = unit().map(([n, t]) => { const d = doc(n); return `<button class="tul-tab${n === T.bab && !T.draf ? ' on' : ''}" data-bab="${esc(String(n))}"><span class="b">${esc(cfg.tab(n))}</span><span class="t">${esc(t)}</span><span class="m">${senarai(n).length} seksyen · ${jumlahPatah(n)} patah${d.pinjam ? ' · <b class="pinjam">dipinjam ke Word</b>' : ''}</span></button>`; }).join('') + (Gabung ? `<button class="tul-tab gb-tab${T.draf === 'ruj' ? ' on' : ''}" data-draf="ruj" title="Senarai rujukan APA 7 bagi semua sitasi dalam Bab 1 hingga Bab 5"><span class="b">Rujukan</span><span class="t">Senarai rujukan APA 7</span><span class="m">dijana daripada sitasi</span></button>` + Gabung.tabHtml(T.draf === true) : '');
+    el.classList.toggle('enam', !!Gabung); el.classList.toggle('tujuh', !!Gabung); el.classList.toggle('lapan', !!Bina);
+    el.innerHTML = unit().map(([n, t]) => { const d = doc(n); return `<button class="tul-tab${n === T.bab && !T.draf ? ' on' : ''}" data-bab="${esc(String(n))}"><span class="b">${esc(cfg.tab(n))}</span><span class="t">${esc(t)}</span><span class="m">${senarai(n).length} seksyen · ${jumlahPatah(n)} patah${d.pinjam ? ' · <b class="pinjam">dipinjam ke Word</b>' : ''}</span></button>`; }).join('') + (Gabung ? `<button class="tul-tab gb-tab${T.draf === 'ruj' ? ' on' : ''}" data-draf="ruj" title="Senarai rujukan APA 7 bagi semua sitasi dalam Bab 1 hingga Bab 5"><span class="b">Rujukan</span><span class="t">Senarai rujukan APA 7</span><span class="m">dijana daripada sitasi</span></button>` + Gabung.tabHtml(T.draf === true) + (Bina ? Bina.tabHtml(T.draf === 'bina') : '') : '');
   }
   function renderSenarai() {
     const el = $(I('Senarai')); if (!el) return; if (!adaUnit()) { el.innerHTML = `<div class="help">${esc(cfg.tiadaUnitTeks)}</div>`; return; } const n = T.bab; const d = doc(n); const ids = senarai(n); const nb = nombor(n);
@@ -461,6 +492,12 @@ export function initTulisan(R, konfig) {
     janaDocx: (babs, o) => janaDocx(babs, o), pasangImej: r => pasangImej(r), flush: () => flushEditor(), renderBab: () => renderBab(), aktif: () => T.draf === true, SUB, MIME,
     /* sebelum menggabung: simpan suntingan yang belum disimpan dan ambil semula kelima-lima bab dari awan (suntingan daripada peranti lain) */
     segar: async () => { flushEditor(); try { await muatSemua(); } catch (e) { console.warn('tulisan: muat semula sebelum gabung gagal', e); } }
+  });
+  /* Bina Bab (v1.55.0, mod/bina.js): subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5.
+     Draf hanya ditulis ke RAM (tulisRam); seksyen baharu dicipta kosong (sisipSeksyen). ASAL tidak pernah disentuh oleh modul itu. */
+  if (cfg.tesis) Bina = initBina(R, {
+    doc: n => doc(n), senarai: n => senarai(n), nombor: n => nombor(n), bersihHtml: h => bersihHtml(h), flush: () => flushEditor(), aktif: () => T.draf === 'bina',
+    tulisRam: (n, peta) => tulisRam(n, peta), sisipSeksyen: (n, susun) => sisipSeksyen(n, susun), segar: () => { renderSenarai(); renderBab(); renderEditor(); }
   });
   /* Ramalan ayat bersitasi dalam RAM dan popup rujukan APA 7 apabila sitasi diklik (v1.46.0, mod/ramal.js). */
   const Ramal = initRamal(R, {
@@ -665,14 +702,15 @@ export function initTulisan(R, konfig) {
   function semuaSeksyen() { const out = []; unit().forEach(([n]) => senarai(n).forEach(id => out.push({ n, id, s: doc(n).seksyen[id] }))); return out; }
   function renderSambung() {
     const el = $(I('Sambung')); if (!el) return;
-    const semua = semuaSeksyen(); const terkini = semua.filter(x => x.s.masa && (x.s.patah || 0) > 0).sort((a, b) => (b.s.masa || 0) - (a.s.masa || 0)).slice(0, 5);
+    const mt = s => (s.masaTulis != null ? s.masaTulis : s.masa) || 0; /* masa tulisan sendiri; draf Bina Bab dalam RAM tidak dikira */
+    const semua = semuaSeksyen(); const terkini = semua.filter(x => mt(x.s) && (x.s.patah || 0) > 0).sort((a, b) => mt(b.s) - mt(a.s)).slice(0, 5);
     const h = hariIni(); const sm = tarikhStr(Date.now() - 86400000);
     const logHari = tgl => unit().map(([n]) => { const l = (doc(n).log || {})[tgl]; if (!l) return null; const semuaItem = Object.keys(l.seksyen || {}).sort((a, b) => Math.abs(l.seksyen[b]) - Math.abs(l.seksyen[a])).map(id => { const s = doc(n).seksyen[id]; return s ? `${esc(s.tajuk || 'Tanpa tajuk')} (${l.seksyen[id] >= 0 ? '+' : ''}${l.seksyen[id]})` : null; }).filter(Boolean); const items = semuaItem.slice(0, 8); if (semuaItem.length > 8) items.push('dan ' + (semuaItem.length - 8) + ' seksyen lagi'); return `${label(n)}: ${l.patah >= 0 ? '+' : ''}${l.patah} patah${items.length ? ' dalam ' + items.join(', ') : ''}`; }).filter(Boolean);
     const lh = logHari(h), ls = logHari(sm);
     const pinjam = unit().filter(([n]) => doc(n).pinjam).map(([n]) => `${esc(label(n))} (sejak ${esc(R.fmtTime(doc(n).pinjam.masa))})`);
     const seminggu = unit().reduce((s, [n]) => { const lg = doc(n).log || {}; return s + Object.keys(lg).filter(k => Date.now() - new Date(k + 'T00:00:00').getTime() < 7 * 86400000).reduce((a, k) => a + (lg[k].patah || 0), 0); }, 0);
     el.innerHTML = `<div class="tul-sambung-grid">
-      <div><h3>Sambung semula</h3>${terkini.length ? terkini.map(x => `<button class="tul-link" data-buka="${x.n}|${esc(x.id)}"><b>${esc((nombor(x.n)[x.id] || {}).no || '')} ${esc(x.s.tajuk || 'Tanpa tajuk')}</b> <span>${esc(label(x.n))} · ${esc(R.fmtTime(x.s.masa))} · ${x.s.patah || 0} patah</span></button>`).join('') : '<div class="help">Belum ada tulisan. Mulakan dengan seksyen pertama.</div>'}</div>
+      <div><h3>Sambung semula</h3>${terkini.length ? terkini.map(x => `<button class="tul-link" data-buka="${x.n}|${esc(x.id)}"><b>${esc((nombor(x.n)[x.id] || {}).no || '')} ${esc(x.s.tajuk || 'Tanpa tajuk')}</b> <span>${esc(label(x.n))} · ${esc(R.fmtTime(mt(x.s)))} · ${x.s.patah || 0} patah</span></button>`).join('') : '<div class="help">Belum ada tulisan. Mulakan dengan seksyen pertama.</div>'}</div>
       <div><h3>Apa yang sudah ditulis</h3><div class="tul-log"><b>Hari ini:</b> ${lh.length ? esc(lh.join('; ')) : 'belum ada'}</div><div class="tul-log"><b>Semalam:</b> ${ls.length ? esc(ls.join('; ')) : 'tiada'}</div><div class="tul-log"><b>Tujuh hari terakhir:</b> ${seminggu >= 0 ? '+' : ''}${seminggu} patah perkataan; keseluruhan ${unit().reduce((s, [n]) => s + jumlahPatah(n), 0)} patah dalam ${semua.length} seksyen.</div>${pinjam.length ? `<div class="tul-log amaran"><b>Peringatan:</b> ${pinjam.join(', ')} dimuat turun ke Word dan belum dimuat naik semula.</div>` : ''}${T.status.awan === 'gagal' ? '<div class="tul-log amaran"><b>Awan:</b> simpanan awan gagal; tulisan tersimpan pada peranti ini sahaja buat masa ini.</div>' : ''}</div></div></div>`;
   }
   function renderCari() {
@@ -1004,7 +1042,8 @@ export function initTulisan(R, konfig) {
   /* ---- peristiwa ---- */
   if (root) {
     root.addEventListener('click', async e => {
-      if (Gabung && e.target.closest('[data-draf]')) { flushEditor(); T.draf = e.target.closest('[data-draf]').dataset.draf === 'ruj' ? 'ruj' : true; renderSemua(); return; }
+      if (Gabung && e.target.closest('[data-draf]')) { flushEditor(); const dv = e.target.closest('[data-draf]').dataset.draf; T.draf = dv === 'ruj' ? 'ruj' : dv === 'bina' && Bina ? 'bina' : true; renderSemua(); return; }
+      if (Bina && Bina.klik(e)) return;
       { const rj = e.target.closest('[data-ruj]'); if (rj) { klikRujukan(rj.dataset.ruj); return; } }
       if (Gabung && Gabung.klik(e)) return;
       const tab = e.target.closest('[data-bab]'); if (tab) { const n = U(tab.dataset.bab); const tukar = n !== T.bab; T.draf = false; T.bab = n; T.sek = null; if (tukar && cfg.onUnit) cfg.onUnit(n); renderSemua(); return; }
@@ -1033,6 +1072,6 @@ export function initTulisan(R, konfig) {
     $(I('FailSek')).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; muatNaikSeksyen(f); e.target.value = ''; });
     $(I('Cari')).addEventListener('input', e => { T.cari = e.target.value; renderCari(); });
   }
-  return { ramal: Ramal, gabung: Gabung, show, muatTurun, muatNaik, muatNaikSeksyen, daripadaBanding, muatSemua, muatBab, peringatan, huraiHtml, bersihHtml, teksDariHtml, htmlDariTeks, warnaDariDocx, padanWarna, WARNA, pindah, nombor, ubahAras, susunSemula, isiTemplat, gabungSeksyen, renderSemalam, hariAktifTerakhir, simpanEditor, flushEditor, TEMPLAT, state: T, BAB,
-    doc, docxHtml, senarai, adaUnit, simpanAwan, simpanLokal, simpanImej, muatImej, tulisSeksyen, seksyenBaru, padamSeksyen, renderSemua, renderEditor, renderSenarai, renderBab, renderSambung, renderCari, jumlahPatah, htmlSeksyen, patah, buka, cfg };
+  return { ramal: Ramal, gabung: Gabung, bina: Bina, show, muatTurun, muatNaik, muatNaikSeksyen, daripadaBanding, muatSemua, muatBab, peringatan, huraiHtml, bersihHtml, teksDariHtml, htmlDariTeks, warnaDariDocx, padanWarna, WARNA, pindah, nombor, ubahAras, susunSemula, isiTemplat, gabungSeksyen, renderSemalam, hariAktifTerakhir, simpanEditor, flushEditor, TEMPLAT, state: T, BAB,
+    doc, docxHtml, senarai, adaUnit, simpanAwan, simpanLokal, simpanImej, muatImej, tulisSeksyen, seksyenBaru, padamSeksyen, renderSemua, renderEditor, renderSenarai, renderBab, renderSambung, renderCari, jumlahPatah, htmlSeksyen, patah, buka, cfg, tulisRam, sisipSeksyen };
 }
