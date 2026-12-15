@@ -1662,7 +1662,7 @@ ol.bs-soal-l li{margin-bottom:7px}
 #pdTulis .tul-badan{margin-top:6px}
 #pdTulis .tul-kiri-help,#pdTulis #btnArtTemplat{display:none}
 .pd-tulis-nota{font-size:12.5px;color:var(--muted);margin:6px 0 0}
-/* v1.55.0: tab Bina Bab (mod/bina.js). Subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5. */
+/* v1.55.0: tab Bina Bab (mod/bina.js). Subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot (Bab 4 ditambah dalam v1.56.0). */
 .tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(8,minmax(0,1fr))}
 @media (max-width:1280px){.tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:900px){.tul-bab.enam.tujuh.lapan{grid-template-columns:repeat(2,1fr)}}
@@ -1671,7 +1671,6 @@ ol.bs-soal-l li{margin-bottom:7px}
 .bn-bab{display:flex;flex-direction:column;gap:1px;text-align:left;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;padding:7px 14px;color:var(--fg);cursor:pointer;min-width:128px;font-family:inherit}
 .bn-bab b{font-family:var(--font-display);font-size:14px} .bn-bab span{font-size:12px;color:var(--muted)}
 .bn-bab.on{border-color:var(--accent-line);background:var(--accent-soft)} .bn-bab.on b{color:var(--accent)}
-.bn-bab4{flex:1 1 220px}
 .bn-blok{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:var(--surface)}
 .bn-blok>summary{cursor:pointer;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 .bn-blok>summary b{font-family:var(--font-display);font-size:15px} .bn-blok>summary span{font-size:12.5px;color:var(--muted);flex:1 1 320px}
@@ -1753,6 +1752,33 @@ ol.bs-soal-l li{margin-bottom:7px}
 .bn-had{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
 .bn-had input{width:84px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);border-radius:7px;padding:4px 7px;font-size:13px}
 .bn-rajah{margin-top:12px}
+/* v1.56.0: tesis rujukan dalam Bina Bab (mod/bina-rujukan.js): blok "Tesis rujukan" dan panel rujukan di dalam setiap kad.
+   Taraf padanan sentiasa disertai label bertulis, maka warna bukan satu-satunya isyarat. */
+.bn-rj-tesis{border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:8px 0}
+.bn-rj-tesis-h{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline} .bn-rj-tesis-h b{font-family:var(--font-display);font-size:14px} .bn-rj-tesis-h span{font-size:12.5px;color:var(--muted)}
+.bn-rj-tajuk{margin:3px 0 6px;font-size:13.5px;line-height:1.45}
+.bn-rj-tesis dl{display:grid;grid-template-columns:118px minmax(0,1fr);gap:2px 10px;margin:0;font-size:13px;line-height:1.45} .bn-rj-tesis dt{color:var(--muted);font-weight:600} .bn-rj-tesis dd{margin:0}
+.bn-rj-jadual td b{display:block;font-variant-numeric:tabular-nums} .bn-rj-jadual td span,.bn-rj-jadual th span,.bn-rj-kecil{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.bn-rj-jadual td em{display:block;font-style:normal;font-size:12px;color:var(--warn);font-weight:600}
+.bn-rj-jadual tr.kini>th,.bn-rj-jadual tr.kini>td{background:var(--accent-soft)}
+.bn-rj-senarai{margin:4px 0 0;padding-left:20px;font-size:13.5px;line-height:1.55}
+.bn-rj-liput{font-size:13.5px;line-height:1.55;margin:6px 0 0} .bn-rj-amaran{color:var(--warn);font-weight:600}
+.bn-rj-agih{max-width:520px}
+.bn-rj-rangka{border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.bn-rj-rangka>summary{cursor:pointer;padding:7px 12px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:13.5px} .bn-rj-rangka>summary span{font-size:12.5px;color:var(--muted)}
+.bn-rj-rangka[open]>summary{border-bottom:1px solid var(--line)}
+.bn-rj-rangka .bn-jadual{margin:0;padding:8px 12px 10px;max-height:420px} .bn-rj-rangka td.t2{padding-left:22px} .bn-rj-rangka td.t3{padding-left:36px} .bn-rj-rangka td.t4{padding-left:50px}
+.bn-rj-catatan{padding:6px 12px 10px}
+.bn-rj-ring{font-size:13.5px;line-height:1.55;margin:12px 0 0}
+.bn-rj{border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:10px;padding:10px 12px;margin-top:10px}
+.bn-rj.utama{border-left-color:var(--accent)} .bn-rj.bandingan{border-left-color:var(--info)} .bn-rj.analog{border-left-color:var(--warn)}
+.bn-rj-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center} .bn-isi .bn-rj-h h4{margin:0} .bn-rj-h .help{flex:1 1 320px}
+.bn-rj-t{font-size:12px} .bn-rj-t.utama{background:var(--accent-soft);color:var(--accent)} .bn-rj-t.bandingan{background:var(--info-soft);color:var(--info)} .bn-rj-t.analog{background:var(--warn-soft);color:var(--warn)}
+.bn-rj-ruj{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px;line-height:1.5} .bn-rj-ruj li{padding:5px 0;border-top:1px dashed var(--line)} .bn-rj-ruj li:first-child{border-top:0}
+.bn-rj-ruj b{display:block} .bn-rj-ruj span{display:block;font-size:12.5px;color:var(--muted)}
+.bn-rj p{margin:8px 0 0;font-size:13.5px;line-height:1.5} .bn-rj p b{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:1px}
+.bn-rj-bhg{margin-top:8px} .bn-rj-bhg h5{margin:0;font-size:12px;color:var(--muted);font-weight:700}
+.bn-rj-beza{background:var(--warn-soft);border-radius:8px;padding:8px 10px} .bn-rj .bn-rj-beza b{color:var(--warn)}
 @media (max-width:900px){
   .bn-grid,.bn-grid.tiga,.bn-grid.enam{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bn-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
