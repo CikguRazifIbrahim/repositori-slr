@@ -1,14 +1,19 @@
-/* Bina Bab (v1.55.0): antara muka tab "Bina Bab" dalam menu Tesis.
-   Aliran kerja: (1) Prof Dr mengisi "Teras kajian" sekali sahaja; (2) bagi Bab 1, 2, 3 dan 5, sistem memaparkan peta subtopik, sempadan
+/* Bina Bab (v1.55.0; Bab 4 dan tesis rujukan sejak v1.56.0): antara muka tab "Bina Bab" dalam menu Tesis.
+   Aliran kerja: (1) Prof Dr mengisi "Teras kajian" sekali sahaja; (2) bagi setiap bab, sistem memaparkan peta subtopik, sempadan
    setiap subtopik (fungsi, perkara yang masuk, perkara yang tidak masuk berserta tempatnya yang betul, dan tanda berhenti), peruntukan
    patah perkataan berbanding teks ASAL, serta rangka dan draf berslot; (3) draf dihantar ke RAM seksyen berkenaan untuk diolah.
    Prinsip: draf tidak pernah ditulis ke ASAL; sistem tidak mereka sitasi, statistik atau dapatan; tiada token digunakan.
    Simpanan: Teras disimpan sebagai satu rentetan JSON dalam meta/tulisan_bina (awan) dan rslr_tulisan_bina (peranti); salinan yang lebih
    baharu digunakan. Logik dan templat berada dalam mod/bina-data.js dan mod/bina-bab.js.
    Paparan dibahagi kepada zon borang (tidak dilukis semula ketika menaip, supaya fokus kekal) dan zon keluaran (#bnKeluar, dilukis semula
-   selepas setiap perubahan). Isi kad hanya dibina apabila kad dibuka. */
-import { VERSI, ribu, K_KOSONG, PU_KOSONG, terasKosong, terasLalai, kemasTeras, PERANAN, model, jajaran, bajetBab, jumlahPeratus, STATUS_NAMA, JENIS_K, ELEMEN_K, ayatK, ujiKesatuan, JENIS_PENGANTARAAN, tipologiZhao, semakPerantara } from './bina-data.js';
+   selepas setiap perubahan). Isi kad hanya dibina apabila kad dibuka.
+   Tesis rujukan (v1.56.0): set tesis rujukan ialah satu fail JSON yang diimport oleh Prof Dr. Set itu disimpan sebagai rentetan JSON dalam
+   meta/tulisan_rujukan (awan) dan rslr_tulisan_rujukan (peranti) dan tidak dibundel dalam kod. Apabila set wujud, setiap kad memaparkan
+   seksyen tesis rujukan yang setara, panjang penanda arasnya dan cara seksyen itu ditulis, dan had seksyen boleh mengikut panjang itu.
+   Bab 4 dijana sebagai rangka pelaporan: setiap nilai keputusan ialah slot sehingga diisi dalam "Keputusan kajian". */
+import { VERSI, ribu, awal, senaraiDan, K_KOSONG, PU_KOSONG, terasKosong, terasLalai, kemasTeras, PERANAN, model, jajaran, bajetBab, jumlahPeratus, STATUS_NAMA, JENIS_K, ELEMEN_K, ayatK, ujiKesatuan, JENIS_PENGANTARAAN, tipologiZhao, semakPerantara } from './bina-data.js';
 import { BAB_BINA, NAMA_BAB, SETARA, susunBab, teksDraf, teksSempadan } from './bina-bab.js';
+import { HAD_FAIL_SET, TARAF, kemasSet, ringkasSet, sebutTesis, msRuj, labelRuj, ukuranRuj, teksPanjang, rangkaTesis, bandingBab } from './bina-rujukan.js';
 import { uraiRajah, svgRajah, svgKePng } from './pandu-blok.js';
 
 export const TANDA_MULA = 'Draf Bina Bab:';
@@ -21,8 +26,9 @@ const TAFSIR = ['rendah', 'sederhana', 'sederhana tinggi', 'tinggi', 'sangat tin
 export function initBina(R, H) {
   const { $, esc, toast } = R;
   const KUNCI = 'meta/tulisan_bina', LS = 'rslr_tulisan_bina', LS_UI = 'rslr_tulisan_bina_ui';
+  const KUNCI_RJ = 'meta/tulisan_rujukan', LS_RJ = 'rslr_tulisan_rujukan', HAD_SIMPAN_RJ = 900 * 1024;
   const uiLama = R.lsGet(LS_UI, null) || {};
-  const B = { t: null, masa: 0, dimuat: false, bab: BAB_BINA.includes(uiLama.bab) ? uiLama.bab : 1, buka: new Set(), tAwan: null, tLukis: null, tunda: false, S: null, cari: '', pasang: false, borangKotor: false, status: '' };
+  const B = { t: null, masa: 0, dimuat: false, bab: BAB_BINA.includes(uiLama.bab) ? uiLama.bab : 1, buka: new Set(), tAwan: null, tLukis: null, tunda: false, S: null, cari: '', pasang: false, borangKotor: false, status: '', rj: null, rjMasa: 0, rjSedia: false };
   const panel = () => $('#tulDraf');
   const ambil = (o, laluan) => laluan.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
   function letak(o, laluan, v) { const ks = laluan.split('.'); let x = o; for (let i = 0; i < ks.length - 1; i++) { if (x[ks[i]] == null || typeof x[ks[i]] !== 'object') x[ks[i]] = {}; x = x[ks[i]]; } x[ks[ks.length - 1]] = v; }
@@ -38,11 +44,17 @@ export function initBina(R, H) {
     return B.t;
   }
   async function muat() {
-    teras(); let awan = null; try { awan = await R.db().get(KUNCI); } catch (e) { awan = null; }
+    teras(); rujukan(); const ambilAwan = async k => { try { return await R.db().get(k); } catch (e) { return null; } };
+    const [awan, awanRj] = await Promise.all([ambilAwan(KUNCI), ambilAwan(KUNCI_RJ)]); let lukis = false;
     if (awan && typeof awan.teras === 'string' && (awan.masa || 0) > B.masa) {
-      try { B.t = kemasTeras(JSON.parse(awan.teras)); B.masa = awan.masa || 0; R.lsSet(LS, { v: VERSI, teras: awan.teras, masa: B.masa }); B.buka.delete('teras'); if (H.aktif()) render(); }
+      try { B.t = kemasTeras(JSON.parse(awan.teras)); B.masa = awan.masa || 0; R.lsSet(LS, { v: VERSI, teras: awan.teras, masa: B.masa }); B.buka.delete('teras'); lukis = true; }
       catch (e) { console.warn('bina: Teras dari awan tidak dapat dibaca', e); }
     }
+    if (awanRj && (awanRj.masa || 0) > B.rjMasa) {
+      const s = bacaSet(awanRj);
+      if (s !== undefined) { B.rj = s; B.rjMasa = awanRj.masa || 0; R.lsSet(LS_RJ, { v: 1, set: awanRj.set, masa: B.rjMasa }); lukis = true; } else console.warn('bina: set tesis rujukan dari awan tidak dapat dibaca');
+    }
+    if (lukis && H.aktif()) render();
     B.dimuat = true; return B.t;
   }
   function setStatus(s) { B.status = s; const el = $('#bnStatus'); if (el) el.textContent = s; }
@@ -52,10 +64,44 @@ export function initBina(R, H) {
     B.tAwan = setTimeout(async () => { let ok = true; try { await R.db().set(KUNCI, rekod, true); } catch (e) { ok = false; console.warn('bina: simpanan awan gagal', e); } setStatus(ok ? 'Teras disimpan ' + R.fmtTime(Date.now()) : 'Teras disimpan pada peranti ini sahaja (awan menolak)'); }, segera ? 0 : 1500);
   }
 
+  /* ---------------- simpanan set tesis rujukan ---------------- */
+  /* Set disimpan sebagai rentetan JSON bersama cap masa; salinan yang lebih baharu (awan atau peranti) digunakan. Rentetan kosong bermaksud
+     set telah dibuang, supaya pembuangan itu sampai ke peranti lain. bacaSet memulangkan set, null (dibuang) atau undefined (tidak sah). */
+  function bacaSet(rekod) {
+    if (!rekod || typeof rekod.set !== 'string') return undefined; if (!rekod.set) return null;
+    try { const r = kemasSet(JSON.parse(rekod.set)); return r.ok ? r.set : undefined; } catch (e) { return undefined; }
+  }
+  function rujukan() {
+    if (!B.rjSedia) { B.rjSedia = true; const l = R.lsGet(LS_RJ, null); const s = bacaSet(l); if (s !== undefined) { B.rj = s; B.rjMasa = (l && l.masa) || 0; } }
+    return B.rj;
+  }
+  async function simpanSet() {
+    B.rjMasa = Date.now(); const rekod = { v: 1, set: B.rj ? JSON.stringify(B.rj) : '', masa: B.rjMasa };
+    R.lsSet(LS_RJ, rekod); const peranti = ((R.lsGet(LS_RJ, null) || {}).masa || 0) === B.rjMasa;
+    let awan = true; try { await R.db().set(KUNCI_RJ, rekod); } catch (e) { awan = false; console.warn('bina: set tesis rujukan tidak dapat disimpan di awan', e); }
+    return { peranti, awan };
+  }
+  /* Import: fail dibaca pada peranti ini, bentuknya disahkan oleh kemasSet, dan hanya set yang sudah dikemas disimpan. Import kali pertama
+     menghidupkan agihan had mengikut tesis rujukan; penggantian set tidak mengubah pilihan agihan yang sedia ada. */
+  async function importSet(f) {
+    if (!f) return false;
+    if (f.size > HAD_FAIL_SET) { toast('Fail ini terlalu besar bagi set tesis rujukan (had 2 MB).', true); return false; }
+    let mentah; try { mentah = JSON.parse(await f.text()); } catch (e) { toast('Fail ini tidak dapat dibaca sebagai JSON.', true); return false; }
+    const r = kemasSet(mentah); if (!r.ok) { toast(r.sebab, true); return false; }
+    if (new Blob([JSON.stringify(r.set)]).size > HAD_SIMPAN_RJ) { toast('Set ini terlalu besar untuk disimpan dalam akaun (had 900 KB).', true); return false; }
+    const rs = ringkasSet(r.set); const baharu = !rujukan();
+    if (!baharu) { const ok = await R.confirmBox('Ganti set tesis rujukan?', `Set semasa akan diganti dengan set daripada fail "${f.name || 'yang dipilih'}": ${rs.tesis} tesis dan ${rs.kunci} jenis subtopik yang dipadankan. Teras, had sendiri dan teks dalam buku nota tidak disentuh.`, 'Ganti', false); if (!ok) return false; }
+    B.rj = r.set; B.rjSedia = true; const h = await simpanSet(); const t = teras(); if (baharu) t.bajet.agihan = 'rujukan'; B.buka.add('rujukan'); simpan(true); render();
+    const nama = senaraiDan(Object.keys(r.set.tesis).map(id => r.set.tesis[id].sebut));
+    const simpanan = h.awan ? (h.peranti ? '' : ' Storan peranti ini penuh, maka set dibaca dari awan setiap kali aplikasi dibuka.') : h.peranti ? ' Set disimpan pada peranti ini sahaja kerana awan menolak.' : ' Set tidak dapat disimpan, maka ia kekal sehingga halaman ini ditutup sahaja.';
+    toast(`Set tesis rujukan diimport: ${nama}; ${rs.kunci} jenis subtopik dipadankan.${baharu ? ' Had seksyen kini mengikut panjang seksyen tesis rujukan.' : ''}${simpanan}`, !h.awan && !h.peranti);
+    return true;
+  }
+
   /* ---------------- data bab ---------------- */
   function nota(n) { const d = H.doc(n), nb = H.nombor(n); return H.senarai(n).map(id => { const s = d.seksyen[id] || {}; const k = nb[id] || {}; return { id, tajuk: s.tajuk || '', aras: k.aras || s.aras || 1, patah: s.patah || 0 }; }); }
   function susun() {
-    const n = B.bab, t = teras(); const semua = nota(n); const S = susunBab(t, n, semua); const nb = H.nombor(n); const c = [0, 0, 0]; let prev = 0;
+    const n = B.bab, t = teras(); const semua = nota(n); const S = susunBab(t, n, semua, rujukan()); const nb = H.nombor(n); const c = [0, 0, 0]; let prev = 0;
     S.kad.forEach(k => { if (k.id && nb[k.id]) { k.no = nb[k.id].no; return; } const a = Math.min(k.aras, prev + 1); c[a - 1]++; for (let i = a; i < 3; i++) c[i] = 0; k.no = n + '.' + c.slice(0, a).join('.'); prev = a; });
     S.tanpaTajuk = semua.filter(s => !(s.tajuk || '').trim()).length; B.S = S; return S;
   }
@@ -196,7 +242,7 @@ export function initBina(R, H) {
         ${[1, 2, 3, 4, 5].map(n => medan('Bab ' + n + ' (peratus)', 'bajet.bab.' + n, { type: 'number', attrs: 'min="0" max="100" step="1"' })).join('')}
       </div>
         <p class="help" id="bnPeratus">${peratusHtml()}</p>
-        <p class="help">Angka ini andaian kerja untuk memberikan sempadan panjang, bukan peraturan rasmi universiti. Ubah mengikut had tesis dan nasihat penyelia. Peruntukan bab diagihkan kepada seksyen mengikut wajaran fungsi setiap seksyen; had sesuatu seksyen boleh ditetapkan sendiri di dalam kadnya.</p>
+        <p class="help">Angka ini andaian kerja untuk memberikan sempadan panjang, bukan peraturan rasmi universiti. Ubah mengikut had tesis dan nasihat penyelia. Peruntukan bab diagihkan kepada seksyen mengikut wajaran am setiap seksyen atau, jika set tesis rujukan sudah diimport, mengikut panjang seksyen yang setara dalam tesis rujukan (pilihan itu berada dalam blok "Tesis rujukan"). Had sesuatu seksyen boleh ditetapkan sendiri di dalam kadnya.</p>
         <div id="bnHadSemua">${hadSemuaHtml()}</div>
       </fieldset>
       <div class="bn-acts hujung"><button class="btn btn-sm" data-bn="contoh" title="Gantikan Teras dengan contoh pra-isi kajian Prof Dr">Pulihkan contoh pra-isi</button><button class="btn btn-sm btn-danger" data-bn="kosong">Kosongkan Teras</button></div>`;
@@ -260,16 +306,78 @@ export function initBina(R, H) {
     const antara = pr.length ? `<h4>Hipotesis pengantaraan</h4>${pr.map(r => { const a = 'dapatan.perantara.' + r.dari.id + '.'; const kH1 = r.dari.id + '>' + r.ke.id; const h1 = lg.find(x => x.k === kH1);
       return `<div class="bn-baris"><b class="bn-baris-l">${esc(r.label)}: ${esc((r.dari.sing || r.dari.nama) + ' ke ' + (r.ke.sing || r.ke.nama) + ' melalui ' + (r.melalui.sing || r.melalui.nama))}</b><div class="bn-grid tiga">${medan('Kesan tidak langsung', a + 'ind', { ph: '.31' })}${medan('Had bawah selang keyakinan', a + 'll', { ph: '.25' })}${medan('Had atas selang keyakinan', a + 'ul', { ph: '.44' })}${medan('Kesan tidak langsung signifikan? (jika selang tidak diisi)', a + 'indSig', { pilih: ya })}${medan('Kesan langsung signifikan?', a + 'langsungSig', { pilih: ya })}${medan('Pekali kesan langsung', a + 'langsungBeta', { ph: '.18' })}</div><p class="bn-zhao" data-bn-zhao="${esc(r.dari.id)}">${esc(zhaoTeks(r.dari.id))}</p>${h1 ? `<div class="bn-acts"><button class="btn btn-sm" data-bn="salinh1" data-x="${esc(r.dari.id)}" data-k="${esc(kH1)}" title="Sesuai apabila ${esc(h1.label)} dianggar dalam model yang sama dengan perantara">Guna keputusan ${esc(h1.label)} sebagai kesan langsung</button></div>` : ''}</div>`; }).join('')}` : '';
     const kump = (t.kumpulan || {}).ada ? `<h4>Perbandingan kumpulan</h4><div class="bn-grid tiga">${medan('Perbezaan berdasarkan ' + (t.kumpulan.asas || 'kumpulan'), 'dapatan.kumpulan.status', { pilih: [['', 'Belum diisi'], ['ada', 'Ada perbezaan yang signifikan'], ['tiada', 'Tiada perbezaan yang signifikan']] })}</div>` : '';
-    const isi = `<p class="help">Isi keputusan sebenar daripada Bab 4. Draf perbincangan menyesuaikan ayatnya dengan keputusan ini: hipotesis disokong atau tidak, arah pekali, dan jenis pengantaraan. Medan yang kosong kekal sebagai slot; sistem tidak meneka dapatan.</p>${tahap}${laluan}${antara}${kump}`;
-    return blok('dapatan', 'Keputusan kajian', 'Keputusan hipotesis daripada Bab 4, supaya draf perbincangan mengikut dapatan sebenar.', isi);
+    const isi = `<p class="help">Isi keputusan sebenar daripada output analisis. Keputusan ini diisi sekali dan digunakan oleh dua bab: rangka pelaporan Bab 4 memetik angkanya, manakala draf perbincangan Bab 5 menyesuaikan ayatnya dengan keputusan itu, iaitu hipotesis disokong atau tidak, arah pekali dan jenis pengantaraan. Medan yang kosong kekal sebagai slot; sistem tidak meneka dapatan.</p>${tahap}${laluan}${antara}${kump}`;
+    return blok('dapatan', 'Keputusan kajian', 'Keputusan analisis yang diisi sekali, digunakan oleh rangka pelaporan Bab 4 dan draf perbincangan Bab 5.', isi);
   }
-  const borangBab = () => (B.bab === 1 ? borangJurang() : B.bab === 5 ? borangDapatan() : '');
+  const borangBab = () => (B.bab === 1 ? borangJurang() : B.bab === 4 || B.bab === 5 ? borangDapatan() : '');
+
+  /* ---------------- tesis rujukan ---------------- */
+  const pc1 = v => (Math.round(v * 10) / 10).toFixed(1);
+  const namaTaraf = tf => TARAF[tf].nama.toLowerCase();
+  const rujHtml = (T, r) => { const ms = msRuj(r), uk = ukuranRuj(r); return `<li><b>${esc(labelRuj(T, r))}</b>${ms ? `<span>${esc(ms)}</span>` : ''}${uk ? `<span>${esc(uk)}</span>` : ''}${r.nota ? `<span>${esc(r.nota)}</span>` : ''}</li>`; };
+  const butirSenarai = a => `<ul class="bn-rj-senarai">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  /* Blok "Tesis rujukan": tesis dan peranannya, bandingan bahagian bab, arah rujukan dan liputan bab semasa, pilihan agihan had, rangka
+     setiap tesis bagi bab semasa, dan had ukuran. Dilukis bersama zon keluaran kerana liputan bergantung pada peta bab semasa. */
+  function rujukanHtml(S) {
+    const set = rujukan(), t = teras(), n = B.bab;
+    if (!set) return blok('rujukan', 'Tesis rujukan', 'Belum diimport. Tesis rujukan menjadi penanda aras panjang, susunan dan cara penulisan setiap subtopik.',
+      `<p class="help">Tesis rujukan ialah tesis yang Prof Dr tetapkan sebagai penanda aras penulisan. Apabila set tesis rujukan diimport, setiap subtopik dalam Bina Bab dipadankan dengan seksyen yang setara dalam tesis itu: muka surat, panjang, bilangan perenggan, jadual dan sitasinya, serta cara seksyen itu ditulis. Dengan itu, sempadan setiap subtopik bersandar pada tesis yang sudah siap ditulis, bukan pada wajaran am sahaja.</p><p class="help">Set itu ialah satu fail JSON yang disimpan dalam akaun Prof Dr sahaja. Fail itu tidak menjadi sebahagian daripada kod aplikasi kerana tesis rujukan ialah karya pihak ketiga.</p><div class="bn-acts"><button class="btn btn-sm btn-primary" data-bn="rjimport">Import set tesis rujukan (.json)</button></div>`);
+    const T = set.tesis, ids = Object.keys(T), rs = ringkasSet(set); const rujMod = t.bajet.agihan === 'rujukan'; const lima = [1, 2, 3, 4, 5];
+    const senarai = ids.map(id => { const x = T[id]; const butir = [['Peranan', x.peranan], ['Model kajian', x.model], ['Sampel', x.sampel], ['Prosa lima bab', x.jumlah ? 'kira-kira ' + ribu(x.jumlah) + ' patah perkataan' : ''], ['Fail', x.fail]].filter(([, v]) => v);
+      return `<div class="bn-rj-tesis"><div class="bn-rj-tesis-h"><b>${esc(x.sebut)}</b><span>${esc([x.pengarang, x.peringkat, x.institusi].filter(Boolean).join(' · '))}</span></div>${x.tajuk ? `<p class="bn-rj-tajuk">${esc(x.tajuk)}</p>` : ''}<dl>${butir.map(([l, v]) => `<dt>${l}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`; }).join('');
+    const bb = bandingBab(set, t.bajet); const syor = set.peratusBab; const sama = !!syor && bb.every(r => r.teras === r.syor);
+    const selTesis = c => (c.pc ? `<b>${pc1(c.pc)}</b><span>${ribu(c.p)} patah · m.s. ${c.ms} hingga ${c.mt}</span>` : '<span>tiada</span>');
+    const selTeras = r => { const bz = r.purata ? Math.round((r.teras - r.purata) * 10) / 10 : 0; return `<b>${pc1(r.teras)}</b><span>${ribu(r.terasPatah)} patah</span>${Math.abs(bz) >= 3 ? `<em>${bz > 0 ? 'lebih' : 'kurang'} ${pc1(Math.abs(bz))} mata peratus berbanding purata</em>` : ''}`; };
+    const jadualBab = `<h4>Bahagian setiap bab daripada prosa tesis</h4><p class="help">Angka tebal ialah peratus prosa lima bab. Teks dalam jadual, kapsyen, senarai rujukan dan lampiran tidak dikira. Baris yang ditandakan ialah bab yang sedang dibuka.</p><div class="bn-jadual"><table class="bn-rj-jadual"><thead><tr><th>Bab</th>${ids.map(id => `<th>${esc(T[id].sebut)}</th>`).join('')}<th>Purata</th><th>Teras semasa</th></tr></thead><tbody>${bb.map(r => `<tr${r.n === n ? ' class="kini"' : ''}><th scope="row">Bab ${r.n}${r.n === n ? '<span>sedang dibuka</span>' : ''}</th>${r.sel.map(c => `<td>${selTesis(c)}</td>`).join('')}<td>${r.purata ? `<b>${pc1(r.purata)}</b><span>julat ${pc1(r.min)} hingga ${pc1(r.maks)}</span>` : '<span>tiada</span>'}</td><td>${selTeras(r)}</td></tr>`).join('')}</tbody></table></div>`;
+    const syorTeks = syor ? lima.map(x => syor[x]).join(', ') : '';
+    const petaBtn = !syor ? '' : sama ? `<p class="help">Peratus bab dalam Teras sudah sama dengan purata tesis rujukan (${syorTeks}).</p>` : `<div class="bn-acts"><button class="btn btn-sm" data-bn="rjpeta">Guna agihan bab tesis rujukan (${syorTeks})</button><span class="help">Menggantikan peratus bab dalam Teras dengan purata tesis rujukan yang dibundarkan. Langkah ini tidak dibuat secara automatik.</span></div>`;
+    const ar = set.arah[n]; const arah = ar ? `<h4>Arah rujukan Bab ${n}: ${esc(namaTaraf(ar.taraf))}${ar.tesis.length ? ', ' + esc(senaraiDan(ar.tesis.map(id => sebutTesis(T, id)))) : ''}</h4>${ar.nota.length ? butirSenarai(ar.nota) : ''}` : '';
+    let liput = '';
+    if (S && S.ring.rj) {
+      const rr = S.ring.rj, l = rr.liputan; const nis = rr.aktif && rr.skala > 0 ? rr.skala : rr.jumlah ? S.ring.bajet / rr.jumlah : 0;
+      const bhg = [[l.utama, 'berpandukan rujukan utama'], [l.bandingan, 'berpandukan bandingan'], [l.analog, 'berpandukan analog struktur'], [l.tiada, 'tiada penanda aras'], [l.tanpa, 'tiada padanan dalam set']].filter(([b]) => b).map(([b, nm]) => b + ' ' + nm);
+      const cara = !rr.aktif ? 'Had setiap seksyen kini mengikut wajaran am. Panjang penanda aras dipaparkan dalam setiap kad sebagai bandingan.' : rr.skala > 0 ? `Had setiap seksyen ialah panjang penanda arasnya yang didarab ${rr.skala.toFixed(2)} dan dibundarkan kepada sepuluh patah yang terdekat, supaya jumlah had sepadan dengan peruntukan bab. Seksyen tanpa penanda aras mengekalkan wajaran amnya.` : 'Had seksyen mengikut panjang tesis rujukan, tetapi semua seksyen yang berpenanda aras dalam bab ini sedang memakai had sendiri.';
+      const jauh = nis >= 1.25 ? `Peruntukan Bab ${n} dalam Teras jauh melebihi panjang bab ini dalam tesis rujukan, maka had seksyen lebih longgar daripada tesis rujukan.` : nis > 0 && nis <= 0.8 ? `Peruntukan Bab ${n} dalam Teras lebih kecil daripada panjang bab ini dalam tesis rujukan, maka had seksyen lebih ketat daripada tesis rujukan.` : '';
+      liput = `<h4>Liputan Bab ${n}</h4><p class="bn-rj-liput">Daripada ${S.kad.length} seksyen Bab ${n}, ${esc(senaraiDan(bhg))}. Sebanyak ${l.berangka} seksyen mempunyai panjang penanda aras, berjumlah kira-kira ${ribu(rr.jumlah)} patah perkataan; peruntukan Bab ${n} dalam Teras ialah ${ribu(S.ring.bajet)} patah.</p><p class="bn-rj-liput">${cara}</p>${jauh ? `<p class="bn-rj-liput bn-rj-amaran">${jauh} Semak peratus Bab ${n} dalam jadual di atas.</p>` : ''}`;
+    }
+    const agih = `<h4>Agihan had seksyen</h4><div class="bn-rj-agih">${medan('Had setiap seksyen ditetapkan', 'bajet.agihan', { pilih: [['rujukan', 'mengikut panjang seksyen tesis rujukan'], ['wajaran', 'mengikut wajaran am setiap seksyen']], lukis: true, help: 'Dalam kedua-dua pilihan, jumlah had seksyen sepadan dengan peruntukan bab dalam Teras, dan had sendiri pada mana-mana kad tetap diutamakan.' })}</div>`;
+    const rangka = ids.map(id => { const sk = rangkaTesis(set, id, n); if (!sk.length) return ''; const b = (T[id].bab || {})[n] || {}; const kunci = 'rj:' + id + ':' + n;
+      return `<details class="bn-rj-rangka" data-bn-d="${esc(kunci)}"${B.buka.has(kunci) ? ' open' : ''}><summary><b>${esc(T[id].sebut)}</b><span>${sk.length} seksyen · kira-kira ${ribu(b.p || 0)} patah perkataan${b.ms ? ' · m.s. ' + b.ms + ' hingga ' + b.mt : ''}${T[id].msAnggar ? ' (muka surat akhir setiap seksyen ialah anggaran)' : ''}</span></summary><div class="bn-jadual"><table><thead><tr><th>Seksyen</th><th>Tajuk</th><th>Muka surat</th><th>Patah perkataan</th><th>Perenggan</th><th>Jadual</th><th>Rajah</th><th>Kelompok sitasi</th></tr></thead><tbody>${sk.map(q => `<tr><td>${esc(q.no)}</td><td class="t${q.a}">${esc(q.t)}</td><td>${q.ms ? q.ms + (q.mt && q.mt !== q.ms ? ' hingga ' + q.mt : '') : ''}</td><td>${ribu(q.p)}${q.ps != null ? `<span class="bn-rj-kecil">pembuka ${ribu(q.ps)}</span>` : ''}${q.x ? '<span class="bn-rj-kecil">anggaran</span>' : ''}</td><td>${q.g}</td><td>${q.j || ''}</td><td>${q.r || ''}</td><td>${q.s || ''}</td></tr>`).join('')}</tbody></table></div></details>`; }).join('');
+    const catatan = set.catatan.length ? `<details class="bn-rj-rangka" data-bn-d="rj:catatan"${B.buka.has('rj:catatan') ? ' open' : ''}><summary><b>Had ukuran</b><span>${set.catatan.length} catatan tentang cara angka dalam set ini diperoleh</span></summary><div class="bn-rj-catatan">${butirSenarai(set.catatan)}</div></details>` : '';
+    const isi = `<p class="help">Setiap kad subtopik di bawah memaparkan panel "Tesis rujukan": seksyen yang setara, muka suratnya, ukurannya dan cara seksyen itu ditulis. Tesis rujukan memberikan panjang, susunan dan pola; gaya ayat tetap mengikut peraturan penulisan Prof Dr.</p>
+      ${senarai}${jadualBab}${petaBtn}${arah}${liput}${agih}
+      ${rangka ? `<h4>Rangka Bab ${n} dalam tesis rujukan</h4><p class="help">Senarai seksyen bab ini dalam setiap tesis rujukan, mengikut urutan asal. Angka patah perkataan bagi seksyen induk merangkumi subseksyennya.</p>${rangka}` : ''}${catatan}
+      <div class="bn-acts hujung"><button class="btn btn-sm" data-bn="rjimport">Ganti set (import fail baharu)</button><button class="btn btn-sm btn-danger" data-bn="rjbuang">Buang set tesis rujukan</button></div>`;
+    return blok('rujukan', 'Tesis rujukan', `${rs.tesis} tesis: ${senaraiDan(ids.map(id => T[id].sebut))}. ${rs.kunci} jenis subtopik dipadankan. Had seksyen ${rujMod ? 'mengikut panjang seksyen tesis rujukan' : 'mengikut wajaran am'}.`, isi);
+  }
+  /* Panel "Tesis rujukan" di dalam kad: taraf padanan (sentiasa berlabel), seksyen yang setara dan ukurannya, panjang penanda aras
+     berbanding had seksyen, pola dan sempadan tesis rujukan, serta perbezaan daripada sempadan am. */
+  function panelRujukan(k, i) {
+    if (!rujukan()) return '';
+    const kepala = (tf, label, hurai) => `<div class="bn-rj-h"><h4>Tesis rujukan</h4><span class="tag bn-rj-t ${tf}"><span>${esc(label)}</span></span><span class="help">${esc(hurai)}</span></div>`;
+    const rj = k.rj; if (!rj) return `<div class="bn-rj tiada">${kepala('tiada', 'tiada padanan', k.luar ? 'Seksyen ini berada di luar peta bab, maka tiada seksyen tesis rujukan yang dipadankan dengannya.' : 'Set tesis rujukan tidak mempunyai padanan bagi seksyen ini.')}</div>`;
+    const pd = rj.pd, T = rj.tesis, tf = TARAF[pd.taraf]; const t = teras(); const rujMod = t.bajet.agihan === 'rujukan'; const manual = (t.bajet.manual || {})[k.kunciBajet];
+    let h = `<div class="bn-rj ${pd.taraf}">${kepala(pd.taraf, tf.nama.toLowerCase(), tf.hurai)}`;
+    if (pd.ruj.length) h += `<ul class="bn-rj-ruj">${pd.ruj.map(r => rujHtml(T, r)).join('')}</ul>`;
+    if (rj.panjang) {
+      const had = k.bajetManual ? 'had sendiri' : rujMod ? 'panjang penanda aras yang diskalakan kepada peruntukan bab' : 'mengikut wajaran am';
+      const asal = k.patah > 0 ? ` Teks ASAL kini ${ribu(k.patah)} patah, iaitu ${Math.round(k.patah / rj.panjang * 100)} peratus daripada panjang penanda aras.` : '';
+      h += `<p class="bn-rj-pj"><b>Panjang penanda aras</b>${esc(awal(teksPanjang(rj)))}.${pd.panjangNota ? ' ' + esc(pd.panjangNota) : ''} Had seksyen ini ialah ${ribu(k.bajet)} patah (${had}).${asal}</p>`;
+    }
+    if (pd.pola.length) h += `<div class="bn-rj-bhg"><h5>Cara tesis rujukan menulis seksyen ini</h5>${butirSenarai(pd.pola)}</div>`;
+    if (pd.sempadan.length) h += `<div class="bn-rj-bhg"><h5>Sempadan yang dipatuhi tesis rujukan</h5>${butirSenarai(pd.sempadan)}</div>`;
+    if (pd.beza) h += `<p class="bn-rj-beza"><b>Berbeza daripada sempadan am</b>${esc(pd.beza)}</p>`;
+    if (pd.nota) h += `<p class="bn-rj-nota"><b>Catatan rujukan</b>${esc(pd.nota)}</p>`;
+    if (pd.banding.length) h += `<div class="bn-rj-bhg"><h5>Bandingan</h5><ul class="bn-rj-ruj">${pd.banding.map(r => rujHtml(T, r)).join('')}</ul></div>`;
+    if (rj.panjang) h += `<div class="bn-acts">${manual === rj.panjang ? '<span class="help">Had sendiri seksyen ini sudah sama dengan panjang penanda aras.</span>' : `<button class="btn btn-sm" data-bn="rjhad" data-i="${i}" title="Menetapkan had sendiri seksyen ini kepada ${ribu(rj.panjang)} patah, tanpa diskalakan">Guna panjang tesis rujukan sebagai had seksyen ini</button>`}</div>`;
+    return h + '</div>';
+  }
 
   /* ---------------- zon keluaran ---------------- */
   function jajaranHtml(t) {
     const rows = jajaran(t); if (!rows.length) return ''; const catatan = rows.filter(r => r.nota).map(r => r.nota);
     const isi = `<div class="bn-jadual"><table><thead><tr><th>Bil.</th><th>Objektif</th><th>Soalan kajian</th><th>Hipotesis</th><th>Analisis</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.no}</td><td>${tanda(r.objektif)}</td><td>${tanda(r.soalan)}</td><td>${r.hipotesis ? `<b>${esc(r.label)}</b> ${tanda(r.hipotesis)}` : '<span class="help">Tiada (deskriptif)</span>'}</td><td>${tanda(r.analisis)}</td></tr>`).join('')}</tbody></table></div>${catatan.map(x => `<p class="bn-catatan">${esc(x)}</p>`).join('')}<div class="bn-acts"><button class="btn btn-sm" data-bn="salinjajaran">Salin jadual</button></div>`;
-    return blok('jajaran', 'Jajaran kajian', `${rows.length} baris: setiap objektif mempunyai satu soalan, satu hipotesis (jika inferensi) dan satu analisis. Jadual ini menjadi tulang belakang Bab 1, Bab 3 dan Bab 5.`, isi);
+    return blok('jajaran', 'Jajaran kajian', `${rows.length} baris: setiap objektif mempunyai satu soalan, satu hipotesis (jika inferensi) dan satu analisis. Jadual ini menjadi tulang belakang Bab 1, Bab 3, Bab 4 dan Bab 5.`, isi);
   }
   function ringkasanHtml(S) {
     const r = S.ring, n = S.n, t = teras(); const pct = (t.bajet.bab || {})[n]; const stBab = r.status;
@@ -281,6 +389,7 @@ export function initBina(R, H) {
     (S.label || []).forEach(x => mesej.push(`<li>Label konstruk tidak seragam: "${esc(x.penuh)}" digunakan dalam ${x.bilPenuh} tajuk, manakala "${esc(x.ringkas)}" digunakan dalam ${x.bilRingkas} tajuk (contoh: ${esc(x.contoh.join('; '))}). Pilih satu label dan gunakannya di semua bab.</li>`));
     if (S.tanpaTajuk) mesej.push(`<li>${S.tanpaTajuk} seksyen tanpa tajuk tidak dikelaskan. Beri tajuk supaya sempadannya dapat ditetapkan.</li>`);
     const bolehRam = S.kad.some(k => k.id && k.p.gerakan.length);
+    const rr = r.rj; const rjBaris = rr ? `<p class="bn-rj-ring"><b>Tesis rujukan:</b> ${rr.liputan.berangka} daripada ${S.kad.length} seksyen mempunyai panjang penanda aras, berjumlah kira-kira ${ribu(rr.jumlah)} patah perkataan. ${!rr.aktif ? 'Had seksyen mengikut wajaran am.' : rr.skala > 0 ? `Had seksyen ialah panjang itu yang didarab ${rr.skala.toFixed(2)} supaya sepadan dengan peruntukan bab.` : 'Had seksyen mengikut panjang tesis rujukan.'} Butirannya berada dalam blok "Tesis rujukan" di atas dan dalam setiap kad.</p>` : '';
     return `<section class="bn-ringkas"><div class="bn-ringkas-h"><h3>Bab ${n}: ${esc(NAMA_BAB[n])}</h3><span class="help">${r.dariNota ? 'Kad di bawah mengikut seksyen sebenar dalam buku nota bab ini.' : 'Kad di bawah mengikut peta yang dijana daripada Teras.'}</span></div>
       <div class="bn-tiles">
         ${tile('Peruntukan bab', ribu(r.bajet) + ' patah', `${pct} peratus daripada ${ribu(t.bajet.jumlah)} patah`)}
@@ -289,7 +398,7 @@ export function initBina(R, H) {
         ${tile('Di luar peta', String(r.luar), 'seksyen yang tidak dikenali oleh peta bab')}
         ${tile('Slot dalam draf', String(r.slot), 'perkara yang perlu diisi atau disahkan')}
       </div>
-      ${mesej.length ? `<ul class="bn-mesej">${mesej.join('')}</ul>` : ''}
+      ${rjBaris}${mesej.length ? `<ul class="bn-mesej">${mesej.join('')}</ul>` : ''}
       <div class="bn-acts"><button class="btn btn-primary btn-sm" data-bn="ramsemua"${bolehRam ? '' : ' disabled'} title="Tambah draf setiap seksyen ke RAM seksyen itu. ASAL tidak disentuh.">Hantar semua draf ke RAM</button><button class="btn btn-sm" data-bn="turun">Muat turun panduan bab (.txt)</button><button class="btn btn-sm" data-bn="salinpeta">Salin peta bab</button><span class="spacer"></span><button class="btn btn-sm" data-bn="bukasemua">Buka semua kad</button><button class="btn btn-sm" data-bn="tutupsemua">Tutup semua kad</button></div>
     </section>`;
   }
@@ -309,6 +418,7 @@ export function initBina(R, H) {
     if (p.masuk.length || p.jangan.length) h += `<div class="bn-dua"><div class="bn-masuk"><h4>Masuk</h4><ul>${p.masuk.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="bn-jangan"><h4>Jangan masuk</h4><ul>${p.jangan.map(([a, ke]) => `<li>${esc(a)}<span class="bn-ke">Tempatnya: ${esc(ke)}</span></li>`).join('')}</ul></div></div>`;
     if (p.henti) h += `<p class="bn-henti"><b>Tanda berhenti</b>${esc(p.henti)}</p>`;
     h += '</div>';
+    h += panelRujukan(k, i);
     if (p.semak) h += ujiHtml(p.semak) + '<p class="help">Isi Matriks Ketinggalan dalam "Bahan Pernyataan Masalah" di atas untuk meluluskan ujian ini.</p>';
     if (p.rajah && p.rajah.length) h += rajahHtml(p);
     if (p.gerakan.length) h += `<div class="bn-draf-h"><h4>Rangka dan draf berslot</h4><span class="help">${p.tetap ? k.perenggan + ' perenggan tetap' : 'lebih kurang ' + k.perenggan + ' perenggan'} · had ${ribu(k.bajet)} patah${k.bajetManual ? ' (had sendiri)' : ''} · ${k.slot} slot</span></div><div class="bn-draf">${htmlDraf(k)}</div>`;
@@ -321,7 +431,8 @@ export function initBina(R, H) {
   function kadHtml(k, i) {
     const kunci = kunciKad(k); const buka = B.buka.has(kunci); const st = k.status; const peta = k.sumber === 'peta'; const lebih = k.patah - k.bajet;
     const stLabel = peta ? 'belum dicipta' : STATUS_NAMA[st] + (st === 'lebih' && lebih > 0 ? ' (+' + ribu(lebih) + ')' : '');
-    return `<details class="bn-kad a${k.aras} st-${st}${k.luar ? ' luar' : ''}" data-bn-d="${esc(kunci)}" data-bn-i="${i}"${buka ? ' open' : ''}><summary><span class="bn-no">${esc(k.no)}</span><span class="bn-tj"><b>${esc(k.tajuk)}</b><em>${esc(k.p.label)}${k.luar ? '' : ' · ' + k.slot + ' slot'}</em></span><span class="bn-meter">${meter(k.patah, k.bajet, st)}<span class="bn-angka">${ribu(k.patah)} / ${ribu(k.bajet)} patah</span></span><span class="tag bn-st ${k.luar ? 'luar' : st}"><span>${k.luar ? 'di luar peta' : esc(stLabel)}</span></span></summary><div class="bn-isi">${buka ? isiKad(k, i) : ''}</div></details>`;
+    const rjT = !k.rj ? '' : k.rj.panjang ? ` · penanda aras ${ribu(k.rj.panjang)} patah (${namaTaraf(k.rj.pd.taraf)})` : ' · ' + namaTaraf(k.rj.pd.taraf);
+    return `<details class="bn-kad a${k.aras} st-${st}${k.luar ? ' luar' : ''}" data-bn-d="${esc(kunci)}" data-bn-i="${i}"${buka ? ' open' : ''}><summary><span class="bn-no">${esc(k.no)}</span><span class="bn-tj"><b>${esc(k.tajuk)}</b><em>${esc(k.p.label)}${k.luar ? '' : ' · ' + k.slot + ' slot'}${esc(rjT)}</em></span><span class="bn-meter">${meter(k.patah, k.bajet, st)}<span class="bn-angka">${ribu(k.patah)} / ${ribu(k.bajet)} patah</span></span><span class="tag bn-st ${k.luar ? 'luar' : st}"><span>${k.luar ? 'di luar peta' : esc(stLabel)}</span></span></summary><div class="bn-isi">${buka ? isiKad(k, i) : ''}</div></details>`;
   }
   /* Kawasan kecil di dalam zon borang yang dikemas kini ketika menaip tanpa melukis semula borang. */
   function hidup() {
@@ -333,12 +444,13 @@ export function initBina(R, H) {
     p.querySelectorAll('[data-bn-ayatk]').forEach(x => { const r = (t.jurang.k || [])[+x.dataset.bnAyatk]; if (r) x.innerHTML = tanda(ayatK(t, r)); });
     p.querySelectorAll('[data-bn-zhao]').forEach(x => { x.textContent = zhaoTeks(x.dataset.bnZhao); });
   }
+  function lukisRujukan(S) { const el = $('#bnRujukan'); if (!el) return; const h = rujukanHtml(S); if (el.__h !== h) { el.innerHTML = h; el.__h = h; } }
   function lukisKeluar() {
     clearTimeout(B.tLukis); B.tunda = false; const el = $('#bnKeluar'); if (!el) return; const t = teras(); const m = model(t);
     if (B.borangKotor) { const bg = $('#bnBorang'); if (bg && !bg.contains(document.activeElement)) { bg.innerHTML = borangBab(); B.borangKotor = false; lukisCari(); } }
     hidup();
-    if (!m.ok) { B.S = null; el.innerHTML = `<div class="empty"><h3>Lengkapkan Teras kajian dahulu</h3><p>${esc(m.isu.join(' ') || 'Model kajian belum lengkap.')} Peta subtopik, sempadan dan draf dijana sebaik sahaja model mempunyai sekurang-kurangnya satu pemboleh ubah bebas dan satu pemboleh ubah bersandar yang bernama.</p></div>`; return; }
-    const S = susun(); el.innerHTML = ringkasanHtml(S) + jajaranHtml(t) + `<div class="bn-kads">${S.kad.map(kadHtml).join('')}</div>`;
+    if (!m.ok) { B.S = null; lukisRujukan(null); el.innerHTML = `<div class="empty"><h3>Lengkapkan Teras kajian dahulu</h3><p>${esc(m.isu.join(' ') || 'Model kajian belum lengkap.')} Peta subtopik, sempadan dan draf dijana sebaik sahaja model mempunyai sekurang-kurangnya satu pemboleh ubah bebas dan satu pemboleh ubah bersandar yang bernama.</p></div>`; return; }
+    const S = susun(); lukisRujukan(S); el.innerHTML = ringkasanHtml(S) + jajaranHtml(t) + `<div class="bn-kads">${S.kad.map(kadHtml).join('')}</div>`;
   }
   const jadualLukis = () => { clearTimeout(B.tLukis); B.tunda = true; B.tLukis = setTimeout(lukisKeluar, 350); };
   function lukisCari() {
@@ -349,7 +461,7 @@ export function initBina(R, H) {
 
   /* ---------------- paparan penuh ---------------- */
   function tabHtml(on) {
-    return `<button class="tul-tab gb-tab${on ? ' on' : ''}" data-draf="bina" title="Subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5"><span class="b">Bina Bab</span><span class="t">Sempadan dan draf berslot</span><span class="m">Bab 1, 2, 3 dan 5</span></button>`;
+    return `<button class="tul-tab gb-tab${on ? ' on' : ''}" data-draf="bina" title="Subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1 hingga Bab 5, berpandukan tesis rujukan"><span class="b">Bina Bab</span><span class="t">Sempadan dan draf berslot</span><span class="m">Bab 1 hingga Bab 5</span></button>`;
   }
   function pasang() {
     const p = panel(); if (!p || B.pasang) return; B.pasang = true;
@@ -357,9 +469,10 @@ export function initBina(R, H) {
   }
   function render() {
     const el = panel(); if (!el) return; pasang(); teras();
-    el.innerHTML = `<div class="rj-kepala bn-kepala"><div><h2>Bina Bab</h2><div class="sub">Isi Teras kajian sekali sahaja. Bagi setiap bab, sistem menyenaraikan subtopik, menetapkan sempadan setiap subtopik, memperuntukkan patah perkataan dan menyediakan draf berslot. Draf ialah panduan, bukan teks akhir: sistem tidak mereka sitasi, statistik atau dapatan, dan tidak menggunakan token.</div></div><span class="spacer"></span><span id="bnStatus" class="help">${esc(B.status)}</span></div>
-      <div class="bn-babbar">${BAB_BINA.map(n => `<button class="bn-bab${n === B.bab ? ' on' : ''}" data-bn="bab" data-n="${n}"><b>Bab ${n}</b><span>${esc(NAMA_BAB[n])}</span></button>`).join('')}<span class="help bn-bab4">Bab 4 tidak dijana di sini kerana penulisannya ditentukan oleh output analisis.</span></div>
+    el.innerHTML = `<div class="rj-kepala bn-kepala"><div><h2>Bina Bab</h2><div class="sub">Isi Teras kajian sekali sahaja. Bagi setiap bab, sistem menyenaraikan subtopik, menetapkan sempadan setiap subtopik, memperuntukkan patah perkataan dan menyediakan draf berslot. Jika set tesis rujukan diimport, setiap subtopik turut dipadankan dengan seksyen yang setara dalam tesis rujukan. Draf ialah panduan, bukan teks akhir: sistem tidak mereka sitasi, statistik atau dapatan, dan tidak menggunakan token.</div></div><span class="spacer"></span><span id="bnStatus" class="help">${esc(B.status)}</span></div>
+      <div class="bn-babbar">${BAB_BINA.map(n => `<button class="bn-bab${n === B.bab ? ' on' : ''}" data-bn="bab" data-n="${n}"><b>Bab ${n}</b><span>${esc(NAMA_BAB[n])}</span></button>`).join('')}</div>
       ${terasHtml()}
+      <div id="bnRujukan"></div><input type="file" id="bnRjFail" accept=".json,application/json" hidden>
       <div id="bnBorang">${borangBab()}</div>
       <div id="bnKeluar"></div>`;
     B.borangKotor = false; lukisCari(); lukisKeluar();
@@ -368,6 +481,7 @@ export function initBina(R, H) {
   /* ---------------- peristiwa borang ---------------- */
   function padaInput(e) {
     const el = e.target; if (!el || !el.dataset) return; const t = teras();
+    if (el.id === 'bnRjFail') { if (e.type === 'change' && el.files && el.files[0]) importSet(el.files[0]); return; }
     if (el.dataset.bnF) {
       const j = el.dataset.bnJenis; let v;
       if (j === 'semak') v = !!el.checked; else if (j === 'senarai') v = el.value.split('\n').map(x => x.trim()).filter(Boolean); else if (j === 'nombor') { v = parseFloat(el.value); if (!Number.isFinite(v)) v = 0; } else v = el.value;
@@ -482,7 +596,9 @@ export function initBina(R, H) {
   function teksJajaran() { return jajaran(teras()).map(r => [`${r.no}. Objektif: ${r.objektif}`, `   Soalan: ${r.soalan}`, r.hipotesis ? `   Hipotesis ${r.label}: ${r.hipotesis}` : '   Hipotesis: tiada (deskriptif)', `   Analisis: ${r.analisis}`].join('\n')).join('\n\n'); }
   const teksPeta = S => S.kad.map(k => `${'  '.repeat(k.aras - 1)}${k.no} ${k.tajuk} (had ${ribu(k.bajet)} patah${k.luar ? '; di luar peta' : ''})`).join('\n');
   function teksPanduan(S) {
-    const n = S.n, r = S.ring; const b = [`PANDUAN BINA BAB: BAB ${n} ${String(NAMA_BAB[n]).toUpperCase()}`, `Dijana pada ${hariIni()} daripada Teras kajian. Peruntukan bab: ${ribu(r.bajet)} patah. Sudah ditulis dalam ASAL: ${ribu(r.patah)} patah.`, 'Draf di bawah ialah panduan, bukan teks akhir. Setiap [ISI: ...] mesti diisi dan setiap [RUJUKAN DIPERLUKAN: ...] mesti disahkan daripada sumber yang dibaca.', '', 'JAJARAN KAJIAN', teksJajaran(), '', 'PETA BAB', teksPeta(S), ''];
+    const n = S.n, r = S.ring; const set = rujukan();
+    const rjBaris = set ? [`Tesis rujukan: ${senaraiDan(Object.keys(set.tesis).map(id => set.tesis[id].sebut))}. Had seksyen ${r.rj && r.rj.aktif ? 'mengikut panjang seksyen tesis rujukan yang diskalakan kepada peruntukan bab' : 'mengikut wajaran am'}. Tesis rujukan memberikan panjang, susunan dan pola; gaya ayat tetap mengikut peraturan penulisan Prof Dr.`] : [];
+    const b = [`PANDUAN BINA BAB: BAB ${n} ${String(NAMA_BAB[n]).toUpperCase()}`, `Dijana pada ${hariIni()} daripada Teras kajian. Peruntukan bab: ${ribu(r.bajet)} patah. Sudah ditulis dalam ASAL: ${ribu(r.patah)} patah.`, 'Draf di bawah ialah panduan, bukan teks akhir. Setiap [ISI: ...] mesti diisi dan setiap [RUJUKAN DIPERLUKAN: ...] mesti disahkan daripada sumber yang dibaca.'].concat(rjBaris, ['', 'JAJARAN KAJIAN', teksJajaran(), '', 'PETA BAB', teksPeta(S), '']);
     S.kad.forEach(k => { b.push('='.repeat(72), `${k.no} ${k.tajuk}`, `${k.p.label}. Had: ${ribu(k.bajet)} patah, ${k.p.tetap ? k.perenggan + ' perenggan' : 'lebih kurang ' + k.perenggan + ' perenggan'}. Ditulis: ${ribu(k.patah)} patah (${k.sumber === 'peta' ? 'belum dicipta' : STATUS_NAMA[k.status]}).`, teksSempadan(k)); (k.nota || []).concat(k.p.nota || []).forEach(x => b.push('Catatan: ' + x)); const d = teksDraf(k); if (d) b.push('', 'Draf berslot:', d); b.push(''); });
     return b.join('\n');
   }
@@ -507,6 +623,10 @@ export function initBina(R, H) {
     if (a === 'hadbuang') { t.bajet.manual = {}; ubah(); return true; }
     if (a === 'contoh') { R.confirmBox('Pulihkan contoh pra-isi?', 'Teras semasa akan diganti dengan contoh pra-isi kajian Prof Dr. Bahan Pernyataan Masalah dan Keputusan kajian yang sudah diisi turut dikosongkan.', 'Pulihkan').then(ok => { if (ok) { B.t = terasLalai(); ubah(); } }); return true; }
     if (a === 'kosong') { R.confirmBox('Kosongkan Teras?', 'Semua medan Teras, Bahan Pernyataan Masalah dan Keputusan kajian akan dikosongkan. Seksyen dan teks dalam buku nota tidak disentuh.', 'Kosongkan').then(ok => { if (ok) { B.t = terasKosong(); B.buka.add('teras'); ubah(); } }); return true; }
+    if (a === 'rjimport') { const f = $('#bnRjFail'); if (f) { f.value = ''; f.click(); } return true; }
+    if (a === 'rjbuang') { R.confirmBox('Buang set tesis rujukan?', 'Set tesis rujukan akan dibuang daripada akaun ini pada semua peranti. Panel tesis rujukan dalam setiap kad hilang dan had seksyen kembali mengikut wajaran am. Teras, had sendiri dan teks dalam buku nota tidak disentuh, dan set boleh diimport semula daripada failnya.', 'Buang').then(async ok => { if (!ok) return; B.rj = null; B.rjSedia = true; t.bajet.agihan = 'wajaran'; const h = await simpanSet(); ubah(); toast(h.awan ? 'Set tesis rujukan dibuang.' : 'Set tesis rujukan dibuang pada peranti ini sahaja kerana awan menolak.', !h.awan); }); return true; }
+    if (a === 'rjpeta') { const set = rujukan(); if (!set || !set.peratusBab) return true; const lima = [1, 2, 3, 4, 5]; const lama = lima.map(n => (t.bajet.bab || {})[n]).join(', '), baharu = lima.map(n => set.peratusBab[n]).join(', ');
+      R.confirmBox('Guna agihan bab tesis rujukan?', `Peratus bab dalam Teras (${lama}) akan diganti dengan purata tesis rujukan (${baharu}). Jumlah patah perkataan tesis tidak berubah, dan peratus ini boleh diubah semula dalam Teras pada bila-bila masa.`, 'Guna', false).then(ok => { if (ok) { lima.forEach(n => { t.bajet.bab[n] = set.peratusBab[n]; }); ubah(); toast(`Peratus bab dalam Teras kini ${baharu}. Peratus sebelumnya ialah ${lama}.`); } }); return true; }
     if (a === 'cipta') { cipta(); return true; }
     if (a === 'ramsemua') { hantarSemua(); return true; }
     if (a === 'ram') { hantarRam(i); return true; }
@@ -514,6 +634,7 @@ export function initBina(R, H) {
     if (a === 'salinjajaran') { salin(teksJajaran()).then(ok => lapSalin(ok, 'Jajaran kajian')); return true; }
     if (!B.S) return true;
     const k = B.S.kad[i];
+    if (a === 'rjhad' && k) { const pj = k.rj && k.rj.panjang; if (!pj) return true; t.bajet.manual = t.bajet.manual || {}; t.bajet.manual[k.kunciBajet] = pj; simpan(true); lukisKeluar(); toast(`Had seksyen "${k.tajuk}" ditetapkan kepada ${ribu(pj)} patah, iaitu panjang penanda aras tesis rujukan.`); return true; }
     if (a === 'salin' && k) { salin(`${k.no} ${k.tajuk}\n\n${teksDraf(k)}`).then(ok => lapSalin(ok, 'Draf')); return true; }
     if (a === 'salinsempadan' && k) { salin(`${k.no} ${k.tajuk}\n${teksSempadan(k)}\nHad panjang: ${ribu(k.bajet)} patah.`).then(ok => lapSalin(ok, 'Sempadan')); return true; }
     if (a === 'salinpeta') { salin(`Bab ${B.S.n}: ${NAMA_BAB[B.S.n]}\n${teksPeta(B.S)}`).then(ok => lapSalin(ok, 'Peta bab')); return true; }
@@ -522,5 +643,5 @@ export function initBina(R, H) {
     return true;
   }
 
-  return { render, tabHtml, klik, muat, teras, simpan, lukisKeluar, htmlRam, buangBlok, adaBlok, rancangCipta, susun, state: B };
+  return { render, tabHtml, klik, muat, teras, simpan, lukisKeluar, htmlRam, buangBlok, adaBlok, rancangCipta, susun, rujukan, importSet, simpanSet, state: B };
 }

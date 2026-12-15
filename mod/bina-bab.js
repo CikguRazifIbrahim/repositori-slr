@@ -1,4 +1,5 @@
-/* Bina Bab (v1.55.0): peta subtopik, pengelasan seksyen buku nota, sempadan dan templat ayat bagi Bab 1, 2, 3 dan 5.
+/* Bina Bab (v1.55.0; Bab 4 dan tesis rujukan sejak v1.56.0): peta subtopik, pengelasan seksyen buku nota, sempadan dan templat ayat bagi
+   Bab 1 hingga Bab 5.
    Setiap seksyen diberi satu "kunci" yang menyatakan fungsinya (contoh: b1.latar, b2.definisi:x, b5.laluan:x>y). Peta bab yang dijana daripada
    Teras dan seksyen sebenar dalam buku nota dipadankan melalui kunci itu, bukan melalui tajuk, supaya tajuk boleh berbeza tanpa memutuskan
    padanan. Bagi setiap kunci, panduan() mengembalikan empat perkara:
@@ -10,9 +11,10 @@
    tujuh gerakan dalam seksyen teori, dan "mereka berkata, saya berkata" dalam definisi serta perbincangan dapatan. */
 import { isi, ruj, tajukHuruf, awal, senaraiDan, bilangan, urutan, ribu, stat, nilaiP, nrm, tanpaKurung, model, ktx, hubung, sebutan, namaSem, jajaran, julatLabel,
   bajetBab, agihBajet, agihPerenggan, statusPatah, senaraiK, ayatK, sitasiKurungan, ujiKesatuan, tipologiZhao, semakPerantara, JENIS_PENGANTARAAN, PERANAN, kiraSlot } from './bina-data.js';
+import { pasangRujukan, beratRujukan, liputan, teksRujukan } from './bina-rujukan.js';
 
-export const BAB_BINA = [1, 2, 3, 5];
-export const NAMA_BAB = { 1: 'Pengenalan', 2: 'Sorotan Literatur', 3: 'Metodologi', 5: 'Perbincangan dan Kesimpulan' };
+export const BAB_BINA = [1, 2, 3, 4, 5];
+export const NAMA_BAB = { 1: 'Pengenalan', 2: 'Sorotan Literatur', 3: 'Metodologi', 4: 'Dapatan Kajian', 5: 'Perbincangan dan Kesimpulan' };
 const kes = n => (n === 2 ? 'kedua-dua' : n === 3 ? 'ketiga-tiga' : n === 4 ? 'keempat-empat' : 'kesemua');
 const ringkas = v => (v.ringkas || v.nama);
 const sumberPu = v => (v.sumber ? ' (' + v.sumber.replace(/\s+dan\s+/g, ' & ') + ')' : ' ' + ruj('sumber kerangka ' + v.nama));
@@ -25,7 +27,9 @@ function susunan(ctx) {
   const a = (ctx.aras1 || []).slice(); if (a.length && /^(pendahuluan|pengenalan)$/i.test(a[0].trim())) a.shift();
   let tutup = ''; if (a.length && /^(rumusan|kesimpulan|rumusan bab|penutup)$/i.test(a[a.length - 1].trim())) tutup = a.pop();
   if (!a.length) return `Bab ini disusun mengikut ${isi('senarai subtopik utama mengikut urutan')}.`;
-  return `Bab ini mengandungi ${bilangan(a.length)} subtopik utama, iaitu ${senaraiDan(a)}.` + (tutup ? ` Bab ini diakhiri dengan ${tutup.toLowerCase()}.` : '');
+  /* Jika mana-mana tajuk sudah mengandungi "dan", kata hubung terakhir ditukar kepada "serta" supaya senarai tidak berbunyi "A dan B dan C". */
+  const hubungAkhir = a.some(x => / dan /i.test(x)) ? 'serta' : 'dan';
+  return `Bab ini mengandungi ${bilangan(a.length)} subtopik utama, iaitu ${senaraiDan(a, hubungAkhir)}.` + (tutup ? ` Bab ini diakhiri dengan ${tutup.toLowerCase()}.` : '');
 }
 const sebutSemua = (m, sb) => senaraiDan(m.X.concat([m.M, m.Y]).filter(Boolean).map(sb));
 
@@ -48,7 +52,7 @@ export function petaBab(t, n) {
       const r = tajukHuruf(ringkas(v));
       E('b2.konsep:' + v.id, 1, tajukHuruf(v.nama)); E('b2.definisi:' + v.id, 1, 'Definisi ' + r); E('b2.model:' + v.id, 1, (v.kataModel || 'Model') + ' ' + r);
       const kr = nrm(v.kerangka); let diBawahModel = false;
-      v.model.forEach(md => { const nm = nrm(tanpaKurung(md)); const pilih = !!kr && (nm === kr || nm.includes(kr) || kr.includes(nm)); E('b2.modelitem:' + v.id + ':' + nm, 2, md, false); if (pilih && !diBawahModel) { diBawahModel = true; v.dimensi.forEach(dm => E('b2.dimensi:' + v.id + ':' + nrm(dm), 3, dm)); } });
+      v.model.forEach(md => { const nm = nrm(tanpaKurung(md)); const pilih = !!kr && (nm === kr || nm.includes(kr) || kr.includes(nm)); E('b2.modelitem:' + v.id + ':' + nm, 2, md, false); out[out.length - 1].pilih = pilih; if (pilih && !diBawahModel) { diBawahModel = true; v.dimensi.forEach(dm => E('b2.dimensi:' + v.id + ':' + nrm(dm), 3, dm)); } });
       if (v.model.length >= 2) E('b2.banding:' + v.id, 1, 'Perbandingan ' + (v.kataModel || 'Model') + ' ' + r);
       if (!diBawahModel && v.dimensi.length) { E('b2.dimensiinduk:' + v.id, 1, 'Dimensi ' + tajukHuruf(v.nama), false); v.dimensi.forEach(dm => E('b2.dimensi:' + v.id + ':' + nrm(dm), 2, dm)); }
     });
@@ -69,6 +73,14 @@ export function petaBab(t, n) {
     if (m.M) E('b3.perantara', 3, 'Analisis Kesan Perantara');
     if (kp.ada) E('b3.kumpulan', 3, 'Analisis Perbandingan Kumpulan', false);
     E('b3.jadual', 2, 'Rumusan Soalan Kajian, Hipotesis dan Analisis Data'); E('b3.etika', 1, 'Pertimbangan Etika'); E('b3.rumusan', 1, 'Rumusan');
+  } else if (n === 4) {
+    E('b4.pendahuluan', 1, 'Pendahuluan'); E('b4.sedia', 1, 'Penyediaan dan Pemeriksaan Data'); E('b4.demografi', 1, 'Profil Demografi Responden');
+    if (g.tahap !== false) { E('b4.tahap', 1, 'Analisis Deskriptif Pemboleh Ubah Kajian'); xmy.forEach(v => E('b4.tahappu:' + v.id, 2, 'Tahap ' + tajukHuruf(v.nama))); }
+    E('b4.ukur', 1, 'Penilaian Model Pengukuran'); xmy.forEach(v => E('b4.cfa:' + v.id, 2, 'Model Pengukuran ' + tajukHuruf(v.nama)));
+    E('b4.gabung', 1, 'Model Pengukuran Gabungan', false); E('b4.sem', 1, 'Penilaian Model Struktur');
+    if (m.M) E('b4.perantara', 1, 'Pengujian Kesan Perantara');
+    if (kp.ada) E('b4.kumpulan', 1, 'Perbandingan Berdasarkan ' + tajukHuruf(kp.asas || 'Kumpulan'));
+    E('b4.rumusanhipotesis', 1, 'Rumusan Ujian Hipotesis dan Dapatan Kajian'); E('b4.rumusan', 1, 'Rumusan');
   } else if (n === 5) {
     E('b5.pendahuluan', 1, 'Pendahuluan'); E('b5.ringkasan', 1, 'Ringkasan Kajian'); E('b5.bincang', 1, 'Perbincangan Dapatan Kajian');
     if (g.tahap !== false) E('b5.tahap', 2, 'Tahap ' + senaraiDan(xmy.map(v => tajukHuruf(v.nama))));
@@ -97,6 +109,12 @@ const TETAP = {
     ['b3.cfa', 'analisis faktor pengesahan cfa|analisis faktor pengesahan'], ['b3.kesahankonstruk', 'penilaian kesahan dan kebolehpercayaan konstruk|kesahan dan kebolehpercayaan konstruk'], ['b3.laluan', 'analisis laluan dan penilaian model berstruktur|analisis laluan dan penilaian model struktur|penilaian model struktur|penilaian model berstruktur'],
     ['b3.perantara', 'analisis kesan perantara|analisis pengantaraan|analisis kesan pengantaraan'], ['b3.kumpulan', 'analisis perbandingan kumpulan|analisis pelbagai kumpulan'], ['b3.jadual', 'rumusan persoalan kajian hipotesis dan analisis data|rumusan soalan kajian hipotesis dan analisis data'],
     ['b3.etika', 'pertimbangan etika|etika kajian|etika penyelidikan'], ['b3.rumusan', 'rumusan|rumusan bab|kesimpulan']],
+  4: [['b4.pendahuluan', 'pendahuluan|pengenalan'], ['b4.sedia', 'penyediaan dan pemeriksaan data|penyediaan data|pemeriksaan data|penyaringan data|penyediaan dan penyaringan data'],
+    ['b4.demografi', 'profil demografi responden|profil responden dan kadar pulangan|profil responden|ciri ciri demografi|demografi responden|latar belakang responden|maklumat demografi responden'],
+    ['b4.tahap', 'analisis deskriptif pemboleh ubah kajian|analisis deskriptif|tahap pemboleh ubah kajian'], ['b4.ukur', 'penilaian model pengukuran|model pengukuran|pengesahan model pengukuran|prosedur pengesahan model pengukuran'],
+    ['b4.gabung', 'model pengukuran gabungan|penilaian model pengukuran gabungan|analisis faktor pengesahan gabungan'], ['b4.sem', 'penilaian model struktur|penilaian model berstruktur|model struktur|model berstruktur|penilaian model persamaan berstruktur'],
+    ['b4.langsung', 'pengujian hipotesis kesan langsung|pengujian kesan langsung|kesan langsung'], ['b4.perantara', 'pengujian kesan perantara|ujian perantara|analisis kesan perantara|pengujian kesan pengantaraan|analisis pengantaraan'],
+    ['b4.rumusanhipotesis', 'rumusan ujian hipotesis dan dapatan kajian|rumusan dapatan mengikut soalan kajian|rumusan ujian hipotesis|rumusan pengujian hipotesis|rumusan dapatan kajian'], ['b4.rumusan', 'rumusan|rumusan bab|kesimpulan']],
   5: [['b5.pendahuluan', 'pendahuluan|pengenalan'], ['b5.ringkasan', 'ringkasan kajian|rumusan kajian'], ['b5.bincang', 'perbincangan dapatan kajian|perbincangan dapatan|perbincangan'], ['b5.implikasi', 'implikasi kajian|implikasi'], ['b5.iteori', 'implikasi teori|implikasi teoretikal|implikasi kepada teori'],
     ['b5.iamalan', 'implikasi amalan|implikasi praktikal|implikasi kepada amalan'], ['b5.idasar', 'implikasi dasar|implikasi kepada dasar'], ['b5.batasan', 'batasan kajian|limitasi kajian'], ['b5.cadangan', 'cadangan kajian lanjutan|cadangan kajian akan datang|cadangan'], ['b5.kesimpulan', 'kesimpulan|rumusan|penutup']]
 };
@@ -183,6 +201,26 @@ const KELAS = {
     const tj = nrm(s.tajuk), tk = nrm(tanpaKurung(s.tajuk)); const T = PETA_TETAP[3].get(tj) || PETA_TETAP[3].get(tk); if (T) return { kunci: T };
     const k = KUNCI_BAB3.find(([rx]) => rx.test(tk)); if (k) return { kunci: k[1] };
     return { kunci: 'b3.lain:' + tk };
+  },
+  /* Bab 4: seksyen di bawah Penilaian Model Pengukuran dikelaskan mengikut konstruk (b4.cfa) jika tajuknya menyebut satu pemboleh ubah, atau
+     mengikut jenis ujian (b4.ukuritem) jika tidak; subseksyen sesuatu konstruk menjadi b4.cfaitem. */
+  4(t, m, s, c) {
+    const tj = nrm(s.tajuk), tk = nrm(tanpaKurung(s.tajuk)); const T = PETA_TETAP[4].get(tj) || PETA_TETAP[4].get(tk); if (T) return { kunci: T };
+    const ibu = c.ibu; const ibuJ = ibu ? jenisKunci(ibu.kunci) : ''; const pus = puDalam(m, s.tajuk); const v0 = pus.length === 1 ? pus[0] : null;
+    if (/^tahap /.test(tk)) return v0 ? { kunci: 'b4.tahappu:' + v0.id, pu: v0.id } : { kunci: 'b4.tahap' };
+    if (/(^| )(perantara|pengantara|pengantaraan|mediator)( |$)/.test(tk)) return { kunci: 'b4.perantara' };
+    if (/^(perbandingan|perbezaan) /.test(tk)) return { kunci: 'b4.kumpulan' };
+    if ((ibuJ === 'b4.cfa' || ibuJ === 'b4.cfaitem') && ibu.pu) return { kunci: 'b4.cfaitem:' + ibu.pu + ':' + tk, pu: ibu.pu };
+    if (/gabungan|pooled/.test(tk)) return { kunci: 'b4.gabung' };
+    if (/kesan langsung/.test(tk)) return { kunci: 'b4.langsung' };
+    if (/demografi|profil responden/.test(tk)) return { kunci: 'b4.demografi' };
+    if (ibuJ === 'b4.sedia' || ibuJ === 'b4.sediaitem') return { kunci: 'b4.sediaitem:' + tk };
+    if (ibuJ === 'b4.sem' || ibuJ === 'b4.semitem') return { kunci: 'b4.semitem:' + tk };
+    if (ibuJ === 'b4.ukur' || ibuJ === 'b4.ukuritem') return v0 && ibuJ === 'b4.ukur' ? { kunci: 'b4.cfa:' + v0.id, pu: v0.id } : { kunci: 'b4.ukuritem:' + tk };
+    if (v0 && /model pengukuran|pengesahan|kesahan|faktor/.test(tk)) return { kunci: 'b4.cfa:' + v0.id, pu: v0.id };
+    if (/model (ber)?struktur|persamaan berstruktur/.test(tk)) return { kunci: 'b4.sem' };
+    if (/model pengukuran|faktor pengesahan/.test(tk)) return { kunci: 'b4.ukur' };
+    return { kunci: 'b4.lain:' + tk };
   },
   5(t, m, s) {
     const tj = nrm(s.tajuk), tk = nrm(tanpaKurung(s.tajuk)); const T = PETA_TETAP[5].get(tj) || PETA_TETAP[5].get(tk); if (T) return { kunci: T };
@@ -1000,6 +1038,260 @@ P['b3.rumusan'] = () => ({
   gerakan: [{ label: 'Rumusan dan jambatan', ayat: ['Bab ini telah menghuraikan reka bentuk kajian, populasi dan sampel, instrumen, prosedur pengumpulan data, kaedah analisis data serta pertimbangan etika.', 'Bab seterusnya melaporkan dapatan kajian.'] }]
 });
 
+/* ---------- Bab 4 ---------- */
+/* Bab 4 melaporkan, bukan membincangkan. Angka datang daripada output analisis, maka setiap nilai ditulis sebagai slot, kecuali keputusan
+   yang sudah diisi dalam "Keputusan kajian". Susunan subtopik mengikut acuan yang dikongsi tesis kuantitatif berasaskan pemodelan
+   persamaan berstruktur: penyediaan data, demografi, tahap, model pengukuran bagi setiap konstruk, model pengukuran gabungan, model
+   struktur, ujian perantara dan rumusan ujian hipotesis. Seksyen induk yang mempunyai subseksyen hanya membawa perenggan pembuka. */
+const JANGAN_B4 = [['Sebab sesuatu dapatan berlaku dan perbandingan dengan kajian lepas', 'Bab 5, Perbincangan Dapatan Kajian'], ['Justifikasi kaedah dan huraian sumber ambang', 'Bab 3']];
+const xmyB4 = m => m.X.concat([m.M, m.Y]).filter(Boolean);
+const tajukKecil = ctx => String(ctx.tajuk || '').trim().toLowerCase();
+const adaAnakB4 = ctx => (ctx.anak || []).length > 0;
+const jd = () => 'Jadual ' + isi('nombor jadual');
+const rjh = () => 'Rajah ' + isi('nombor rajah');
+/* Huruf pertama dikecilkan hanya bagi perkataan biasa; singkatan (KD, PPDO) dan slot [ISI: ...] dikekalkan. */
+const kecilAwal = s => { s = String(s || ''); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
+/* Ayat keputusan hipotesis. Dalam bentuk nol, laluan yang signifikan bermaksud hipotesis nol ditolak. */
+function putusanH(t, r, sig) {
+  const nol = (t.gaya || {}).hipotesis === 'nol';
+  return `Oleh itu, hipotesis ${r.label} ${sig == null ? isi(nol ? 'ditolak atau gagal ditolak' : 'disokong atau tidak disokong') : nol ? (sig ? 'ditolak' : 'gagal ditolak') : (sig ? 'disokong' : 'tidak disokong')}.`;
+}
+function ayatTahapB4(t, v) {
+  const u = v.unit || 'dimensi';
+  return [ayatTahap(t, v), `${awal(u)} ${isi(u + ' tertinggi')} memperoleh min tertinggi (${isi('min dan sisihan piawai')}), manakala ${u} ${isi(u + ' terendah')} memperoleh min terendah (${isi('min dan sisihan piawai')}).`, `Min dan sisihan piawai bagi setiap ${u} ditunjukkan dalam ${jd()}.`];
+}
+function ayatHipotesisB4(t, r) {
+  const d = ayatDapatanLaluan(t, r);
+  return [`Hipotesis ${r.label} menyatakan bahawa ${kecilAwal(r.hipotesis)}`, d.ayat, `Nisbah kritikal bagi laluan ini ialah ${isi('nilai')} dengan ralat piawai ${isi('nilai')}.`, putusanH(t, r, d.status === 'disokong' ? true : d.status === 'tidak' ? false : null)];
+}
+const notaKeputusan = ada => (ada ? [] : ['Isi keputusan dalam bahagian "Keputusan kajian" di atas supaya ayat dapatan diisi dengan angka sebenar. Medan yang kosong kekal sebagai slot.']);
+P['b4.pendahuluan'] = ({ kd, ctx }) => ({
+  label: 'Pembuka bab', berat: 1,
+  fungsi: 'Memberitahu pembaca perkara yang dilaporkan dalam bab dapatan dan urutannya.',
+  masuk: ['Satu ayat tujuan bab', 'Perisian analisis', 'Susunan subtopik mengikut urutan analisis'],
+  jangan: [['Ulangan penuh objektif dan hipotesis', 'Bab 1'], ['Dapatan', 'seksyen masing-masing']],
+  henti: 'Satu hingga dua perenggan.',
+  gerakan: [{ label: 'Tujuan dan susunan bab', ayat: ['Bab ini melaporkan dapatan analisis data bagi menjawab soalan kajian.', `Analisis dijalankan dengan ${kd.perisian || isi('perisian')}.`, susunan(ctx)] }]
+});
+P['b4.sedia'] = ({ k, ctx }) => {
+  const anak = adaAnakB4(ctx);
+  const buka = { label: 'Kadar pulangan dan data hilang', ayat: [`Sebanyak ${isi('bilangan')} set soal selidik diedarkan dan ${isi('bilangan')} set dikembalikan, iaitu kadar pulangan ${isi('peratus')} peratus.`, `Selepas ${isi('bilangan')} respons digugurkan kerana ${isi('sebab, contohnya data hilang atau corak jawapan seragam')}, sebanyak ${isi('bilangan respons yang dianalisis')} respons ${k.res} dianalisis.`] };
+  return {
+    label: 'Penyediaan dan pemeriksaan data', berat: anak ? 1.5 : 4,
+    fungsi: 'Melaporkan hasil pemeriksaan data sebelum analisis utama, supaya pembaca yakin data memenuhi andaian analisis.',
+    masuk: ['Kadar pulangan dan bilangan respons yang dianalisis', 'Data hilang dan data terpencil', 'Normaliti dan multikolineariti', 'Bias kaedah sepunya'],
+    jangan: [['Kaedah dan kriteria pemeriksaan secara terperinci', 'Bab 3, Penyediaan dan Pemeriksaan Awal Data'], ['Profil responden', 'Profil Demografi Responden'], ['Tafsiran dapatan', 'Bab 5']],
+    henti: 'Setiap pemeriksaan diakhiri dengan satu keputusan: andaian dipenuhi, atau tindakan yang diambil.',
+    gerakan: anak ? [buka] : [buka,
+      { label: 'Data terpencil dan normaliti', ayat: [`Data terpencil diperiksa melalui ${isi('kaedah, contohnya jarak Mahalanobis')}, dan ${isi('bilangan kes yang dikesan serta tindakan yang diambil')}.`, `Nilai kepencongan berada antara ${isi('nilai')} hingga ${isi('nilai')} dan nilai kurtosis antara ${isi('nilai')} hingga ${isi('nilai')}, iaitu ${isi('dalam atau di luar')} julat yang ditetapkan dalam Bab 3.`] },
+      { label: 'Multikolineariti dan bias kaedah sepunya', ayat: [`Nilai toleransi (${isi('julat')}) dan faktor inflasi varians (${isi('julat')}) menunjukkan ${isi('keputusan multikolineariti')}.`, `Ujian ${isi('kaedah, contohnya faktor tunggal Harman')} menunjukkan satu faktor menerangkan ${isi('peratus')} peratus varians, maka ${isi('keputusan bias kaedah sepunya')}.`] }]
+  };
+};
+P['b4.sediaitem'] = ({ ctx }) => ({
+  label: 'Satu langkah pemeriksaan data', berat: 1.2,
+  fungsi: `Melaporkan hasil satu langkah pemeriksaan data, iaitu ${tajukKecil(ctx) || isi('langkah pemeriksaan')}.`,
+  masuk: ['Ujian yang dijalankan', 'Nilai yang diperoleh', 'Keputusan berbanding kriteria dalam Bab 3'],
+  jangan: [['Huraian kaedah', 'Bab 3'], ['Langkah pemeriksaan lain', 'subseksyen masing-masing']],
+  henti: 'Satu perenggan: ujian, nilai dan keputusan.',
+  gerakan: [{ label: 'Ujian, nilai dan keputusan', ayat: [`${isi('ujian yang dijalankan')} menunjukkan ${isi('nilai yang diperoleh')}.`, `Nilai ini ${isi('memenuhi atau tidak memenuhi')} kriteria yang ditetapkan dalam Bab 3, maka ${isi('keputusan atau tindakan')}.`] }]
+});
+P['b4.demografi'] = ({ t, k }) => {
+  const kp = t.kumpulan || {};
+  const ciri = [`Dari segi ${isi('ciri pertama, contohnya jantina')}, ${isi('kategori terbesar, bilangan dan peratusan')}, manakala ${isi('kategori lain, bilangan dan peratusan')}.`];
+  if (kp.ada) ciri.push(`Dari segi ${kp.asas || isi('asas perbandingan')}, ${isi('bilangan dan peratusan')} responden berada dalam kumpulan ${kp.a || isi('kumpulan pertama')} dan ${isi('bilangan dan peratusan')} dalam kumpulan ${kp.b || isi('kumpulan kedua')}.`);
+  ciri.push(isi('ulang pola yang sama bagi setiap ciri demografi dalam soal selidik') + '.');
+  return {
+    label: 'Profil demografi responden', berat: 3,
+    fungsi: 'Menghuraikan ciri responden supaya pembaca dapat menilai sejauh mana sampel menggambarkan populasi.',
+    masuk: ['Bilangan respons yang dianalisis', 'Kekerapan dan peratusan bagi setiap ciri demografi', 'Rujukan kepada jadual profil'],
+    jangan: [['Sebab sesuatu taburan berlaku', 'Bab 5'], ['Tahap pemboleh ubah', 'Analisis Deskriptif Pemboleh Ubah Kajian'], ['Cara responden dipilih', 'Bab 3, Kaedah Persampelan']],
+    henti: 'Satu perenggan pendek bagi setiap ciri; angka dalam teks sama dengan angka dalam jadual.',
+    gerakan: [
+      { label: 'Bilangan responden', ayat: [`Sebanyak ${isi('bilangan respons yang dianalisis')} orang ${k.res} terlibat dalam analisis ini.`, `${jd()} menunjukkan profil demografi responden.`] },
+      { label: 'Ciri demografi', saham: 3, ayat: ciri }
+    ]
+  };
+};
+P['b4.tahap'] = ({ t, m, ctx }) => {
+  const vs = xmyB4(m); const r = jajaran(t).find(x => x.jenis === 'tahap'); const anak = adaAnakB4(ctx); const dt = (t.dapatan || {}).tahap || {};
+  return {
+    label: 'Analisis deskriptif', berat: anak ? 1 : 4,
+    fungsi: 'Menjawab soalan kajian tentang tahap setiap pemboleh ubah melalui min dan sisihan piawai.',
+    masuk: ['Soalan kajian yang dijawab', 'Julat tafsiran skor min yang ditetapkan dalam Bab 3', 'Min dan sisihan piawai keseluruhan serta bagi setiap dimensi'],
+    jangan: [['Sebab tahap itu tinggi atau rendah', 'Bab 5, perbincangan tahap'], ['Min setiap item, satu demi satu', 'jadual atau lampiran'], ['Hubungan antara pemboleh ubah', 'Penilaian Model Struktur']],
+    henti: 'Setiap pemboleh ubah mempunyai satu ayat tahap keseluruhan dan satu ayat tentang dimensi tertinggi dan terendah.',
+    nota: anak ? [] : notaKeputusan(vs.every(v => (dt[v.id] || {}).tafsir)),
+    gerakan: [{ label: 'Pembuka', ayat: [`Bahagian ini menjawab soalan kajian${r ? ' ' + r.no : ''} tentang tahap ${senaraiDan(vs.map(v => v.nama))}.`, `Tahap ditafsir berdasarkan julat skor min dalam ${jd()}, seperti yang ditetapkan dalam Bab 3.`] }]
+      .concat(anak ? [] : vs.map(v => ({ label: 'Tahap ' + (v.sing || v.nama), ayat: ayatTahapB4(t, v) })))
+  };
+};
+P['b4.tahappu'] = ({ t, m, a1 }) => {
+  const v = m.cari(a1); if (!v) return null; const u = v.unit || 'dimensi'; const dp = ((t.dapatan || {}).tahap || {})[v.id] || {};
+  return {
+    label: 'Tahap satu pemboleh ubah', berat: 1.5,
+    fungsi: `Melaporkan tahap ${v.nama} secara keseluruhan dan mengikut ${u}.`,
+    masuk: ['Min dan sisihan piawai keseluruhan', 'Tafsiran tahap mengikut julat skor min', awal(u) + ' tertinggi dan terendah', 'Rujukan kepada jadual'],
+    jangan: [['Sebab tahap itu tinggi atau rendah', 'Bab 5, perbincangan tahap'], ['Min setiap item, satu demi satu', 'jadual atau lampiran']],
+    henti: 'Satu hingga dua perenggan yang berpaut pada jadual tahap.',
+    nota: notaKeputusan(dp.tafsir),
+    gerakan: [{ label: 'Tahap keseluruhan dan mengikut ' + u, ayat: ayatTahapB4(t, v) }]
+  };
+};
+P['b4.ukur'] = ({ m }) => ({
+  label: 'Pembuka penilaian model pengukuran', berat: 1,
+  fungsi: 'Menyatakan bahawa model pengukuran setiap konstruk dinilai dahulu sebelum hipotesis diuji, dan urutan pelaporannya.',
+  masuk: ['Tujuan penilaian model pengukuran', 'Urutan konstruk yang dilaporkan', 'Kriteria yang dirujuk daripada Bab 3'],
+  jangan: [['Keputusan setiap konstruk', 'subseksyen konstruk masing-masing'], ['Pengujian hipotesis', 'Penilaian Model Struktur']],
+  henti: 'Satu perenggan.',
+  gerakan: [{ label: 'Pembuka', ayat: ['Sebelum hipotesis diuji, model pengukuran setiap konstruk dinilai dari segi kesepadanan model, kesahan menumpu, kesahan mencapah dan kebolehpercayaan konstruk.', `Penilaian dilaporkan mengikut konstruk, iaitu ${senaraiDan(xmyB4(m).map(v => v.nama))}, berdasarkan kriteria yang ditetapkan dalam Bab 3.`] }]
+});
+P['b4.cfa'] = ({ m, a1, ctx }) => {
+  const v = m.cari(a1); if (!v) return null; const nm = v.sing || v.nama; const u = v.unit || 'dimensi'; const anak = adaAnakB4(ctx);
+  const awalModel = { label: 'Model awal hingga model akhir', saham: 2, ayat: [`Model pengukuran ${nm} dianggarkan dengan ${bilDim(v)} dan ${v.item || isi('bilangan')} item.`, `Model awal menunjukkan ${isi('indeks kesepadanan model awal')}, dan ${isi('bilangan')} item digugurkan kerana ${isi('sebab, contohnya muatan faktor di bawah ambang')}.`, `Model akhir mencapai ${isi('indeks kesepadanan, contohnya RMSEA, CFI, TLI dan khi kuasa dua ternormal')}, seperti dalam ${rjh()} dan ${jd()}.`] };
+  return {
+    label: 'Model pengukuran satu konstruk', berat: anak ? 2.5 : 6,
+    fungsi: `Melaporkan sama ada item ${v.nama} mengukur konstruk itu dengan sah dan boleh dipercayai.`,
+    masuk: ['Model awal dan muatan faktor', 'Item yang digugurkan dan sebabnya', 'Indeks kesepadanan model akhir', 'Purata varians diekstrak dan kebolehpercayaan komposit', 'Kesahan mencapah antara ' + u],
+    jangan: JANGAN_B4.concat([['Hubungan antara konstruk', 'Model Pengukuran Gabungan dan Penilaian Model Struktur']]),
+    henti: `Seksyen ditutup dengan satu ayat keputusan: bilangan item dan ${u} yang dikekalkan bagi analisis seterusnya.`,
+    gerakan: anak ? [awalModel] : [awalModel,
+      { label: 'Kesahan dan kebolehpercayaan', saham: 2, ayat: [`Muatan faktor berada antara ${isi('nilai')} hingga ${isi('nilai')}.`, `Nilai purata varians diekstrak (${isi('julat')}) dan kebolehpercayaan komposit (${isi('julat')}) ${isi('memenuhi atau tidak memenuhi')} ambang dalam Bab 3.`, `Kesahan mencapah antara ${u} ${isi('keputusan dan kaedah, contohnya kriteria Fornell dan Larcker atau nisbah HTMT')}.`] },
+      { label: 'Keputusan', ayat: [`Oleh itu, ${isi('bilangan')} item dalam ${isi('bilangan')} ${u} ${nm} dikekalkan bagi analisis seterusnya.`] }]
+  };
+};
+P['b4.cfaitem'] = ({ m, a1, ctx }) => {
+  const v = m.cari(a1);
+  return {
+    label: 'Satu langkah penilaian model pengukuran', berat: 1.2,
+    fungsi: `Melaporkan satu langkah penilaian model pengukuran${v ? ' ' + v.nama : ''}, iaitu ${tajukKecil(ctx) || isi('langkah penilaian')}.`,
+    masuk: ['Nilai yang diperoleh', 'Rujukan kepada jadual atau rajah', 'Keputusan berbanding ambang dalam Bab 3'],
+    jangan: JANGAN_B4, henti: 'Satu hingga dua perenggan pendek yang berpaut pada satu jadual atau rajah.',
+    gerakan: [{ label: 'Nilai dan keputusan', ayat: [`${jd()} menunjukkan ${isi('nilai yang dilaporkan')}.`, `Nilai ini ${isi('memenuhi atau tidak memenuhi')} ambang yang ditetapkan dalam Bab 3, maka ${isi('keputusan')}.`] }]
+  };
+};
+P['b4.ukuritem'] = ({ m, ctx }) => ({
+  label: 'Satu jenis ujian model pengukuran', berat: 4,
+  fungsi: `Melaporkan ${tajukKecil(ctx) || isi('jenis ujian')} bagi setiap konstruk.`,
+  masuk: ['Nilai bagi setiap konstruk', 'Rujukan kepada jadual atau rajah', 'Keputusan berbanding ambang dalam Bab 3'],
+  jangan: JANGAN_B4, henti: 'Setiap konstruk mempunyai satu keputusan.',
+  gerakan: [{ label: 'Nilai dan keputusan bagi setiap konstruk', ayat: xmyB4(m).map(v => `Bagi ${v.sing || v.nama}, ${isi('nilai yang diperoleh')}, maka ${isi('keputusan')}.`).concat([`Butiran ditunjukkan dalam ${jd()}.`]) }]
+});
+P['b4.gabung'] = ({ m }) => ({
+  label: 'Model pengukuran gabungan', berat: 4,
+  fungsi: 'Melaporkan kesepadanan, kesahan dan kebolehpercayaan apabila semua konstruk dianggarkan serentak, sebelum model struktur diuji.',
+  masuk: ['Rajah model gabungan', 'Indeks kesepadanan', 'Purata varians diekstrak dan kebolehpercayaan komposit setiap konstruk', 'Kesahan mencapah antara konstruk'],
+  jangan: JANGAN_B4.concat([['Pekali laluan dan keputusan hipotesis', 'Penilaian Model Struktur']]),
+  henti: 'Seksyen ditutup dengan keputusan sama ada model pengukuran diterima sebelum model struktur diuji.',
+  gerakan: [
+    { label: 'Kesepadanan model gabungan', ayat: [`Model pengukuran gabungan yang memuatkan ${senaraiDan(xmyB4(m).map(v => v.sing || v.nama))} dianggarkan serentak (${rjh()}).`, `Indeks kesepadanan, iaitu ${isi('nilai indeks')}, ${isi('memenuhi atau tidak memenuhi')} ambang dalam Bab 3 (${jd()}).`] },
+    { label: 'Kesahan dan kebolehpercayaan', ayat: [`Nilai purata varians diekstrak bagi setiap konstruk berada antara ${isi('nilai')} hingga ${isi('nilai')}, manakala kebolehpercayaan komposit berada antara ${isi('nilai')} hingga ${isi('nilai')}.`, `Kesahan mencapah antara konstruk ${isi('keputusan dan kaedah')}, dengan korelasi antara konstruk antara ${isi('nilai')} hingga ${isi('nilai')}.`] },
+    { label: 'Keputusan', ayat: [`Berdasarkan keputusan ini, model pengukuran ${isi('diterima, atau diubah suai dengan cara tertentu')} sebelum model struktur diuji.`] }
+  ]
+});
+P['b4.sem'] = ({ t, m, ctx }) => {
+  const lg = jajaran(t).filter(x => x.jenis === 'langsung'); const en = [m.M, m.Y].filter(Boolean); const anak = adaAnakB4(ctx);
+  const buka = { label: 'Kesepadanan model dan kuasa penerangan', ayat: [`Model struktur dianggarkan selepas model pengukuran diterima (${rjh()}).`, `Indeks kesepadanan model struktur ialah ${isi('nilai indeks, contohnya RMSEA, CFI, TLI dan khi kuasa dua ternormal')} (${jd()}).`, `Model ini menerangkan ${senaraiDan(en.map(v => isi('peratus') + ' peratus varians ' + (v.sing || v.nama)))}.`] };
+  return {
+    label: 'Model struktur dan hipotesis kesan langsung', berat: anak ? 2 : 6,
+    fungsi: 'Melaporkan kesepadanan model struktur, varians yang diterangkan dan keputusan setiap hipotesis kesan langsung.',
+    masuk: ['Rajah model struktur dengan pekali laluan piawai', 'Indeks kesepadanan model struktur', 'Nilai R kuasa dua bagi ' + senaraiDan(en.map(v => v.sing || v.nama)), 'Bagi setiap hipotesis: pekali laluan piawai, nisbah kritikal, nilai p dan keputusan', 'Jadual rumusan hipotesis kesan langsung'],
+    jangan: JANGAN_B4.concat([['Kesan tidak langsung', 'Pengujian Kesan Perantara']]),
+    henti: 'Setiap hipotesis kesan langsung mempunyai satu perenggan yang berakhir dengan keputusan.',
+    nota: anak ? [] : notaKeputusan(lg.every(r => dapatLaluan(t, r.k).status)),
+    gerakan: anak ? [buka] : [buka].concat(lg.map(r => ({ label: 'Hipotesis ' + r.label, ayat: ayatHipotesisB4(t, r) })), [{ label: 'Rumusan hipotesis kesan langsung', ayat: [`${jd()} merumuskan keputusan hipotesis ${julatLabel(lg) || isi('label hipotesis')}.`] }])
+  };
+};
+P['b4.semitem'] = ({ ctx }) => ({
+  label: 'Satu bahagian penilaian model struktur', berat: 1.2,
+  fungsi: `Melaporkan ${tajukKecil(ctx) || isi('bahagian penilaian')} bagi model struktur.`,
+  masuk: ['Nilai yang diperoleh', 'Rujukan kepada jadual atau rajah', 'Keputusan berbanding ambang dalam Bab 3'],
+  jangan: JANGAN_B4.concat([['Keputusan setiap hipotesis', 'subseksyen pengujian hipotesis']]), henti: 'Satu hingga dua perenggan pendek yang berpaut pada satu jadual atau rajah.',
+  gerakan: [{ label: 'Nilai dan keputusan', ayat: [`${jd()} menunjukkan ${isi('nilai yang dilaporkan')}.`, `Nilai ini ${isi('memenuhi atau tidak memenuhi')} ambang yang ditetapkan dalam Bab 3.`] }]
+});
+P['b4.langsung'] = ({ t }) => {
+  const lg = jajaran(t).filter(x => x.jenis === 'langsung');
+  return {
+    label: 'Hipotesis kesan langsung', berat: 4,
+    fungsi: 'Melaporkan keputusan setiap hipotesis kesan langsung, satu perenggan bagi setiap hipotesis.',
+    masuk: ['Pernyataan hipotesis', 'Pekali laluan piawai, ralat piawai, nisbah kritikal dan nilai p', 'Keputusan hipotesis', 'Jadual rumusan'],
+    jangan: JANGAN_B4.concat([['Kesan tidak langsung', 'Pengujian Kesan Perantara']]),
+    henti: 'Setiap hipotesis berakhir dengan keputusan; jadual rumusan menutup bahagian ini.',
+    nota: notaKeputusan(lg.every(r => dapatLaluan(t, r.k).status)),
+    gerakan: lg.map(r => ({ label: 'Hipotesis ' + r.label, ayat: ayatHipotesisB4(t, r) })).concat([{ label: 'Rumusan', ayat: [`${jd()} merumuskan keputusan hipotesis ${julatLabel(lg) || isi('label hipotesis')}.`] }])
+  };
+};
+P['b4.perantara'] = ({ t, kd }) => {
+  const rs = jajaran(t).filter(x => x.jenis === 'perantara'); if (!rs.length) return null; const tip = kd.tipologi || isi('tipologi dan sumbernya'); let lengkap = true; const nota = [];
+  const g = rs.map(r => {
+    const da = ayatDapatanPerantara(t, r); const z = da.z; const x = r.dari.sing || r.dari.nama, y = r.ke.sing || r.ke.nama; if (!z.lengkap) lengkap = false;
+    semakPerantara(t, r).forEach(q => nota.push(q));
+    const ayat = [`Hipotesis ${r.label} menyatakan bahawa ${kecilAwal(r.hipotesis)}`, da.ayat];
+    if (z.lengkap) ayat.push(`Kesan langsung ${x} terhadap ${y} ${z.dirSig ? 'signifikan' : 'tidak signifikan'}.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN[z.jenis]}.`, putusanH(t, r, !!z.indSig));
+    else ayat.push(`Kesan langsung ${x} terhadap ${y} ${isi('signifikan atau tidak signifikan, dengan pekali dan nilai p')}.`, `Mengikut tipologi ${tip}, corak ini ialah ${isi('jenis pengantaraan')}.`, putusanH(t, r, null));
+    return { label: 'Hipotesis ' + r.label, saham: 2, ayat };
+  });
+  return {
+    label: 'Pengujian kesan perantara', berat: 4,
+    fungsi: 'Melaporkan kesan tidak langsung, selang keyakinan bootstrapping dan jenis pengantaraan bagi setiap hipotesis pengantaraan.',
+    masuk: ['Pernyataan hipotesis pengantaraan', 'Kesan tidak langsung dengan selang keyakinan', 'Kesan langsung dan kesignifikanannya', 'Jenis pengantaraan mengikut tipologi dalam Bab 3', 'Jadual keputusan'],
+    jangan: JANGAN_B4.concat([['Prosedur bootstrapping secara terperinci', 'Bab 3, Analisis Kesan Perantara'], ['Makna jenis pengantaraan dalam konteks kajian', 'Bab 5, perbincangan perantara']]),
+    henti: 'Jenis pengantaraan sudah dinamakan dan hipotesis sudah diputuskan. Berhenti sebelum tafsiran.',
+    nota: notaKeputusan(lengkap).concat(nota),
+    gerakan: [{ label: 'Kaedah ringkas', ayat: [`Kesan pengantaraan diuji melalui bootstrapping sebanyak ${kd.bootstrap || isi('bilangan')} sampel dengan selang keyakinan ${kd.ci || isi('aras')} peratus, seperti yang dihuraikan dalam Bab 3.`] }].concat(g, [{ label: 'Jadual keputusan', ayat: [`Keputusan pengujian kesan perantara ditunjukkan dalam ${jd()}.`] }])
+  };
+};
+P['b4.kumpulan'] = ({ t, m, k, kd }) => {
+  const kp = t.kumpulan || {}; const s = ((t.dapatan || {}).kumpulan || {}).status; const A = `${k.ins} ${kp.a || isi('kumpulan pertama')}`, B = `${k.ins} ${kp.b || isi('kumpulan kedua')}`;
+  const dapat = s === 'ada' ? `Dapatan menunjukkan terdapat perbezaan yang signifikan antara ${A} dengan ${B}, iaitu ${isi('pemboleh ubah atau laluan yang berbeza, dengan statistik ujian')}.` : s === 'tiada' ? `Dapatan menunjukkan tiada perbezaan yang signifikan antara ${A} dengan ${B} (${isi('statistik ujian')}).` : isi(`dapatan perbandingan antara ${A} dengan ${B}, dengan statistik ujian`) + '.';
+  return {
+    label: 'Perbandingan kumpulan', berat: 3,
+    fungsi: `Melaporkan sama ada dapatan berbeza berdasarkan ${kp.asas || 'kumpulan'}.`,
+    masuk: ['Bilangan responden bagi setiap kumpulan', 'Kaedah perbandingan dalam satu ayat', 'Statistik ujian dan keputusan', 'Jadual perbandingan'],
+    jangan: JANGAN_B4.concat([['Punca perbezaan antara kumpulan', 'Bab 5, perbincangan perbandingan kumpulan']]),
+    henti: 'Perbezaan atau ketiadaan perbezaan sudah dilaporkan bersama statistiknya.',
+    nota: notaKeputusan(s),
+    gerakan: [
+      { label: 'Kumpulan dan kaedah', ayat: [`Perbandingan melibatkan ${isi('bilangan')} responden ${A} dan ${isi('bilangan')} responden ${B}.`, `Perbandingan dijalankan melalui ${kd.analisisKumpulan || isi('kaedah perbandingan kumpulan')}, seperti yang dihuraikan dalam Bab 3.`] },
+      { label: 'Keputusan', saham: 2, ayat: [dapat, `Butiran perbandingan bagi ${senaraiDan(xmyB4(m).map(v => v.sing || v.nama))} ditunjukkan dalam ${jd()}.`] }
+    ]
+  };
+};
+P['b4.rumusanhipotesis'] = ({ t, m }) => {
+  const rows = jajaran(t); const kp = t.kumpulan || {}; const sk = ((t.dapatan || {}).kumpulan || {}).status; const asas = kp.asas || isi('asas perbandingan');
+  /* Satu jawapan ringkas bagi setiap soalan kajian, dibina daripada keputusan yang sama dengan ringkasan Bab 5. */
+  const jawapan = rows.map(r => {
+    const a = r.jenis === 'tahap' ? xmyB4(m).map(v => ayatTahap(t, v)).join(' ') : r.jenis === 'langsung' ? ayatDapatanLaluan(t, r).ayat : r.jenis === 'perantara' ? ayatDapatanPerantara(t, r).ayat
+      : sk === 'ada' ? `Terdapat perbezaan yang signifikan berdasarkan ${asas}, iaitu ${isi('pemboleh ubah atau laluan yang berbeza')}.` : sk === 'tiada' ? `Tiada perbezaan yang signifikan ditemui berdasarkan ${asas}.` : isi(`dapatan perbandingan berdasarkan ${asas}`) + '.';
+    return `Bagi soalan kajian ${r.no}, ${kecilAwal(a)}`;
+  });
+  const baris = rows.map(r => {
+    let kep = isi('dapatan');
+    if (r.jenis === 'langsung') { const d = ayatDapatanLaluan(t, r); kep = d.status === 'disokong' ? 'Signifikan' : d.status === 'tidak' ? 'Tidak signifikan' : isi('signifikan atau tidak signifikan'); }
+    else if (r.jenis === 'perantara') { const z = ayatDapatanPerantara(t, r).z; kep = z.lengkap ? awal(JENIS_PENGANTARAAN[z.jenis]) : isi('jenis pengantaraan'); }
+    else if (r.jenis === 'beza') kep = sk === 'ada' ? 'Ada perbezaan yang signifikan' : sk === 'tiada' ? 'Tiada perbezaan yang signifikan' : isi('ada atau tiada perbezaan');
+    else if (r.jenis === 'tahap') { const tf = xmyB4(m).map(v => { const x = (((t.dapatan || {}).tahap || {})[v.id] || {}).tafsir; return x ? (v.sing || v.nama) + ': ' + x : ''; }); kep = tf.length && tf.every(Boolean) ? tf.join('; ') : isi('tahap setiap pemboleh ubah'); }
+    return [String(r.no), r.hipotesis ? r.label : 'Tiada', r.analisis, kep];
+  });
+  return {
+    label: 'Rumusan ujian hipotesis', berat: 3,
+    fungsi: 'Merumuskan jawapan kepada setiap soalan kajian dan keputusan setiap hipotesis dalam satu tempat.',
+    masuk: ['Satu ayat pembuka', 'Jadual rumusan: soalan kajian, hipotesis, analisis dan keputusan', 'Bilangan hipotesis yang disokong', 'Satu jawapan ringkas bagi setiap soalan kajian'],
+    jangan: JANGAN_B4.concat([['Angka terperinci yang sudah dilaporkan', 'rujuk seksyen berkenaan']]),
+    henti: 'Setiap soalan kajian mempunyai satu baris keputusan. Tiada dapatan baharu diperkenalkan di sini.',
+    gerakan: [
+      { label: 'Pembuka', ayat: [`Bahagian ini merumuskan keputusan bagi ${bilangan(rows.length)} soalan kajian${kp.ada && !kp.hipotesis ? ', termasuk soalan perbandingan yang tidak diuji dengan hipotesis' : ''}.`, `Daripada ${bilangan(rows.filter(r => r.hipotesis).length)} hipotesis yang diuji, ${isi('bilangan')} hipotesis ${(t.gaya || {}).hipotesis === 'nol' ? 'ditolak' : 'disokong'} (${jd()}).`] },
+      { label: 'Jadual rumusan keputusan', ayat: [], jadual: { kepala: ['Soalan kajian', 'Hipotesis', 'Analisis', 'Keputusan'], baris } },
+      { label: 'Jawapan ringkas bagi setiap soalan kajian', saham: 3, ayat: jawapan }
+    ]
+  };
+};
+P['b4.rumusan'] = () => ({
+  label: 'Rumusan bab', berat: 1,
+  fungsi: 'Menutup bab dapatan dan memperkenalkan bab perbincangan.',
+  masuk: ['Satu hingga dua ayat rumusan dapatan utama', 'Satu ayat jambatan ke Bab 5'], jangan: [['Tafsiran dan implikasi', 'Bab 5'], ['Angka terperinci', 'seksyen berkenaan']], henti: 'Satu perenggan.',
+  gerakan: [{ label: 'Rumusan dan jambatan', ayat: ['Bab ini telah melaporkan pemeriksaan data, profil responden, penilaian model pengukuran, penilaian model struktur dan keputusan ujian hipotesis.', `Secara ringkas, ${isi('dapatan utama dalam satu ayat')}.`, 'Bab seterusnya membincangkan dapatan ini berdasarkan teori dan kajian lepas.'] }]
+});
+
 /* ---------- Bab 5 ---------- */
 const dapatLaluan = (t, kunci) => ((t.dapatan || {}).laluan || {})[kunci] || {};
 /* Ayat dapatan bagi satu laluan langsung, mengikut keputusan yang dimasukkan dalam Teras. */
@@ -1253,14 +1545,16 @@ export function labelKonstruk(t, kad) {
 }
 
 /* ================= susunan satu bab: kad seksyen, peruntukan dan status ================= */
-/* nota: [{ id, tajuk, aras, patah }] seksyen buku nota mengikut urutan; jika kosong, peta janaan digunakan. */
-export function susunBab(t, n, nota) {
+/* nota: [{ id, tajuk, aras, patah }] seksyen buku nota mengikut urutan; jika kosong, peta janaan digunakan.
+   rj: set tesis rujukan yang sudah disahkan (pilihan). Jika ada, setiap kad menerima k.rj (padanan dan panjang penanda aras), dan, apabila
+   Teras menetapkan agihan 'rujukan', peruntukan bab dibahagi mengikut panjang penanda aras itu, bukan wajaran am. */
+export function susunBab(t, n, nota, rj) {
   const kanon = petaBab(t, n); const bertajuk = (nota || []).filter(s => (s.tajuk || '').trim()); let kad;
   if (bertajuk.length) { const patah = new Map(bertajuk.map(s => [s.id, s.patah || 0])); kad = kelaskan(t, n, bertajuk).map(k => Object.assign(k, { sumber: 'nota', patah: patah.get(k.id) || 0 })); }
-  else kad = kanon.map(e => ({ id: null, tajuk: e.tajuk, aras: e.aras, kunci: e.kunci, pu: null, nota: [], sumber: 'peta', patah: 0 }));
+  else kad = kanon.map(e => ({ id: null, tajuk: e.tajuk, aras: e.aras, kunci: e.kunci, pu: null, nota: [], sumber: 'peta', patah: 0, pilih: !!e.pilih }));
   const kira = {}; kad.forEach(k => { kira[k.kunci] = (kira[k.kunci] || 0) + 1; if (kira[k.kunci] > 1 && !/\.lain:/.test(k.kunci)) k.nota.push('Seksyen ini mempunyai fungsi yang sama dengan satu seksyen terdahulu dalam bab ini. Pertimbangkan untuk menggabungkannya.'); });
   const ada = new Set(kad.map(k => k.kunci)); const adaAwalan = aw => kad.some(k => k.kunci.startsWith(aw));
-  const puas = e => ada.has(e.kunci) || (SETARA[e.kunci] || []).some(s => s.every(x => ada.has(x))) || (e.kunci.startsWith('b2.dimensiinduk:') && adaAwalan('b2.dimensi:' + e.kunci.split(':')[1] + ':'));
+  const puas = e => ada.has(e.kunci) || (SETARA[e.kunci] || []).some(s => s.every(x => ada.has(x))) || (e.kunci.startsWith('b2.dimensiinduk:') && adaAwalan('b2.dimensi:' + e.kunci.split(':')[1] + ':')) || (e.kunci.startsWith('b4.cfa:') && adaAwalan('b4.ukuritem:'));
   const tiada = bertajuk.length ? kanon.filter(e => !puas(e)) : [];
   const aras1 = kad.filter(k => k.aras === 1).map(k => k.tajuk);
   kad.forEach((k, i) => {
@@ -1268,10 +1562,17 @@ export function susunBab(t, n, nota) {
     k.p = panduan(t, k.kunci, { n, tajuk: k.tajuk, aras: k.aras, aras1, anak, pilih: k.pilih });
     k.berat = k.p.berat; k.kunciBajet = n + '|' + k.kunci; k.luar = !!k.p.luar;
   });
+  const adaRj = !!(rj && rj.padanan); let rjr = null;
+  if (adaRj) { pasangRujukan(rj, model(t), kad); if ((t.bajet || {}).agihan === 'rujukan') rjr = beratRujukan(kad); } else kad.forEach(k => { k.rj = null; });
   agihBajet(bajetBab(t, n), kad, (t.bajet || {}).manual);
   kad.forEach(k => { if (k.p.tetap) { k.perenggan = k.p.gerakan.length; k.bahagi = k.p.gerakan.map(() => 1); } else k.bahagi = agihPerenggan(k.perenggan, k.p.gerakan); k.status = statusPatah(k.patah, k.bajet); k.slot = kiraSlot(teksDraf(k)); });
   const ring = { bajet: bajetBab(t, n), patah: kad.reduce((s, k) => s + (k.patah || 0), 0), seksyen: kad.length, lebih: kad.filter(k => k.status === 'lebih').length, bawah: kad.filter(k => k.status === 'bawah').length, dalam: kad.filter(k => k.status === 'dalam').length, kosong: kad.filter(k => k.status === 'kosong').length, luar: kad.filter(k => k.luar).length, slot: kad.reduce((s, k) => s + k.slot, 0), dariNota: !!bertajuk.length };
   ring.status = statusPatah(ring.patah, ring.bajet);
+  if (adaRj) {
+    /* skala: nisbah had seksyen kepada panjang penanda aras, bagi kad yang berpenanda aras dan tidak mempunyai had sendiri */
+    let had = 0, aras = 0; kad.forEach(k => { if (k.rj && k.rj.panjang && !k.bajetManual) { had += k.bajet; aras += k.rj.panjang; } });
+    ring.rj = { aktif: !!rjr, liputan: liputan(kad), jumlah: kad.reduce((s, k) => s + ((k.rj && k.rj.panjang) || 0), 0), skala: rjr && aras ? had / aras : 0 };
+  } else ring.rj = null;
   return { n, kad, tiada, ring, kanon, label: bertajuk.length ? labelKonstruk(t, kad) : [] };
 }
 /* Draf satu kad sebagai teks biasa: label gerakan dalam kurungan siku, ayat sebagai perenggan, senarai dan jadual sebagai baris. */
@@ -1291,5 +1592,6 @@ export function teksSempadan(k) {
   if (p.masuk.length) b.push('Masuk: ' + p.masuk.join('; ') + '.');
   if (p.jangan.length) b.push('Jangan masuk: ' + p.jangan.map(([a, ke]) => a + ' (' + ke + ')').join('; ') + '.');
   if (p.henti) b.push('Tanda berhenti: ' + p.henti);
+  teksRujukan(k).forEach(x => b.push(x));
   return b.join('\n');
 }

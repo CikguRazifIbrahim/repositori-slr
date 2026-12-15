@@ -493,7 +493,8 @@ export function initTulisan(R, konfig) {
     /* sebelum menggabung: simpan suntingan yang belum disimpan dan ambil semula kelima-lima bab dari awan (suntingan daripada peranti lain) */
     segar: async () => { flushEditor(); try { await muatSemua(); } catch (e) { console.warn('tulisan: muat semula sebelum gabung gagal', e); } }
   });
-  /* Bina Bab (v1.55.0, mod/bina.js): subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5.
+  /* Bina Bab (v1.55.0, mod/bina.js): subtopik, sempadan setiap subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1 hingga Bab 5
+     (Bab 4 dan tesis rujukan sejak v1.56.0).
      Draf hanya ditulis ke RAM (tulisRam); seksyen baharu dicipta kosong (sisipSeksyen). ASAL tidak pernah disentuh oleh modul itu. */
   if (cfg.tesis) Bina = initBina(R, {
     doc: n => doc(n), senarai: n => senarai(n), nombor: n => nombor(n), bersihHtml: h => bersihHtml(h), flush: () => flushEditor(), aktif: () => T.draf === 'bina',

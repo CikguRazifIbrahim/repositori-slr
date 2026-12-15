@@ -1,7 +1,8 @@
 /* Bina Bab (v1.55.0): teras logik tanpa DOM bagi tab "Bina Bab" dalam Tulisan Tesis.
    Idea asas: maklumat teras kajian dimasukkan sekali sahaja ("Teras kajian"), kemudian sistem menjana senarai subtopik, sempadan setiap
-   subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1, 2, 3 dan 5. Bab 4 tidak disentuh kerana penulisannya ditentukan oleh output
-   analisis (lihat Ruang Output SPSS dan AMOS dalam Pandu Tulis).
+   subtopik, peruntukan patah perkataan dan draf berslot bagi Bab 1 hingga Bab 5. Bagi Bab 4 (sejak v1.56.0), draf ialah kerangka pelaporan
+   sahaja: setiap nilai statistik kekal sebagai slot kerana angkanya ditentukan oleh output analisis (lihat Ruang Output SPSS dan AMOS
+   dalam Pandu Tulis).
    Modul ini tidak memanggil sebarang model bahasa dan tidak menggunakan token: semua ayat dibina daripada templat dan nilai Teras.
    Integriti: sistem tidak mereka sitasi, statistik atau dapatan. Perkara yang tidak diketahui ditulis sebagai slot [ISI: ...] dan
    [RUJUKAN DIPERLUKAN: ...] supaya Prof Dr tahu dengan tepat bahagian yang masih perlu diisi dan disahkan.
@@ -49,7 +50,9 @@ export const PU_KOSONG = () => ({ id: '', peranan: 'bebas', nama: '', ringkas: '
 const KAEDAH_KOSONG = () => ({ pendekatan: '', reka: '', falsafah: '', N: '', n: '', kaedahSaiz: '', teknik: '', strata: '', skala: '', bilPakar: '', cvi: '', rintisN: '', alpha: '', tadbir: '', tempoh: '', kelulusan: '', perisian: '', sem: 'CB-SEM', bootstrap: '', ci: '95', tipologi: '', analisisKumpulan: '', aras: '.05' });
 const JURANG_KOSONG = () => ({ pembuka: '', fungsi: '', hasil1: '', hasil2: '', mek1: '', mek2: '', mek3: '', keluarga: '', fenomena: '', k: [] });
 export const K_KOSONG = () => ({ pengarang: '', tahun: '', jenis: 'HASIL', dikaji: '', latar: '', tinggal: '', n: '', elemen: [] });
-export const BAJET_LALAI = () => ({ jumlah: 80000, bab: { 1: 12, 2: 30, 3: 18, 4: 25, 5: 15 }, manual: {} });
+/* agihan: cara peruntukan bab dibahagi kepada seksyen. 'wajaran' menggunakan wajaran fungsi setiap seksyen; 'rujukan' menggunakan panjang
+   seksyen yang setara dalam tesis rujukan (hanya berkesan apabila set tesis rujukan sudah diimport; lihat mod/bina-rujukan.js). */
+export const BAJET_LALAI = () => ({ jumlah: 80000, bab: { 1: 12, 2: 30, 3: 18, 4: 25, 5: 15 }, manual: {}, agihan: 'wajaran' });
 export function terasKosong() {
   return {
     v: VERSI, contoh: false, tajuk: '', peringkat: 'Doktor Falsafah', universiti: '', bidang: '',
@@ -117,7 +120,7 @@ export function kemasTeras(mentah) {
   const d = s.dapatan || {};
   t.dapatan = { tahap: Object.assign({}, d.tahap || {}), laluan: Object.assign({}, d.laluan || {}), perantara: Object.assign({}, d.perantara || {}), kumpulan: Object.assign({ status: '', nota: '' }, d.kumpulan || {}) };
   const b = s.bajet || {}; const bl = BAJET_LALAI();
-  t.bajet = { jumlah: Math.max(1000, Math.min(400000, Math.round(+b.jumlah) || bl.jumlah)), bab: {}, manual: {} };
+  t.bajet = { jumlah: Math.max(1000, Math.min(400000, Math.round(+b.jumlah) || bl.jumlah)), bab: {}, manual: {}, agihan: b.agihan === 'rujukan' ? 'rujukan' : 'wajaran' };
   [1, 2, 3, 4, 5].forEach(n => { const v = b.bab && b.bab[n] != null ? +b.bab[n] : bl.bab[n]; t.bajet.bab[n] = Number.isFinite(v) && v >= 0 && v <= 100 ? v : bl.bab[n]; });
   Object.keys(b.manual || {}).forEach(key => { const v = Math.round(+b.manual[key]); if (Number.isFinite(v) && v > 0) t.bajet.manual[key] = v; });
   t.v = VERSI;
