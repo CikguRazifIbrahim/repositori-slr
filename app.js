@@ -14,7 +14,8 @@ import { initSintesis } from './mod/sintesis.js';
 import { initBengkel } from './mod/bengkel.js';
 import { initKumpulan } from './mod/kumpulan.js';
 import { initKalendar } from './mod/kalendar.js';
-const VERSION = '1.56.0';
+import { initMula } from './mod/mula.js';
+const VERSION = '1.57.0';
 const C = window.RSLR_CONFIG || {};
 const TEST = !!window.__RSLR_TEST;
 const COLL = C.collection || 'artikel';
@@ -192,13 +193,14 @@ function showBanner(text, kind, action) {
   if (text && action) { const btn = document.createElement('button'); btn.className = 'btn btn-sm'; btn.textContent = action.label; btn.addEventListener('click', action.fn); b.appendChild(btn); }
 }
 function showView(name) {
-  ['setup', 'login', 'papan', 'harian', 'peta', 'banding', 'tulisan', 'artikel', 'bengkel', 'rekod'].forEach(v => { $('#' + v).hidden = v !== name; });
-  const inApp = name === 'papan' || name === 'harian' || name === 'peta' || name === 'banding' || name === 'tulisan' || name === 'artikel' || name === 'bengkel' || name === 'rekod';
+  ['setup', 'login', 'mula', 'papan', 'harian', 'peta', 'banding', 'tulisan', 'artikel', 'bengkel', 'rekod'].forEach(v => { $('#' + v).hidden = v !== name; });
+  const inApp = name === 'mula' || name === 'papan' || name === 'harian' || name === 'peta' || name === 'banding' || name === 'tulisan' || name === 'artikel' || name === 'bengkel' || name === 'rekod';
   $('#barActions').hidden = !inApp;
   $('#nav').hidden = !inApp;
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === (name === 'rekod' ? 'papan' : name)));
   /* pada skrin sempit reben boleh ditatal: pastikan butang menu semasa kelihatan */
   const nv = $('#nav'), on = $('#nav button.on'); if (inApp && nv && on && nv.scrollWidth > nv.clientWidth + 1) nv.scrollLeft = Math.max(0, on.offsetLeft - nv.offsetLeft - (nv.clientWidth - on.offsetWidth) / 2);
+  Mula.paparan(name, inApp);
 }
 function goView(name) {
   if (name === 'papan') { goPapan(); return; }
@@ -209,6 +211,7 @@ function goView(name) {
   if (name === 'tulisan') Tulisan.show();
   if (name === 'artikel') Artikel.show();
   if (name === 'bengkel') Bengkel.show();
+  if (name === 'mula') Mula.show();
 }
 
 /* ---------- local persistence (per device conveniences) ---------- */
@@ -1147,7 +1150,7 @@ function exportData(what) {
 }
 
 /* ---------- events: dashboard ---------- */
-$('#btnHome').addEventListener('click', () => { if (S.user) goPapan(); });
+$('#btnHome').addEventListener('click', () => { if (S.user) goView('mula'); });
 $('#btnBack').addEventListener('click', goPapan);
 $('#btnNew').addEventListener('click', () => { const id = createArticle({}); renderList(); openRecord(id); $('#f_penulis').focus(); });
 $('#list').addEventListener('click', e => {
@@ -1373,9 +1376,11 @@ async function start() {
     if (Drive.lastError && Drive.lastError.code && !Drive.hasToken()) toast('Google menolak lencongan: ' + driveMsg(Drive.lastError), true);
     if (Drive.justRedirected && Drive.hasToken()) toast('Google Drive disambung melalui lencongan');
     setConn('cache'); S.gotDefinitive = false;
-    const wantId = prefs.view === 'rekod' ? prefs.currentId : null;
-    const wantView = prefs.view === 'harian' || prefs.view === 'peta' || prefs.view === 'banding' || prefs.view === 'tulisan' || prefs.view === 'artikel' || prefs.view === 'bengkel' ? prefs.view : 'papan';
-    showView('papan'); renderList(); subscribe();
+    /* Halaman Mula dibuka dahulu setiap kali aplikasi dimulakan, kecuali jika Prof Dr mematikan pilihan itu pada halaman tersebut. */
+    const diMula = Mula.autoMula(), pv = prefs.view === 'mula' ? Mula.paparanAkhir() : prefs.view;
+    const wantId = !diMula && pv === 'rekod' ? prefs.currentId : null;
+    const wantView = diMula ? 'mula' : pv === 'harian' || pv === 'peta' || pv === 'banding' || pv === 'tulisan' || pv === 'artikel' || pv === 'bengkel' ? pv : 'papan';
+    showView(wantView === 'mula' ? 'mula' : 'papan'); renderList(); subscribe();
     if (wantView !== 'papan') goView(wantView);
     if (wantView !== 'tulisan') Tulisan.muatSemua().then(() => Tulisan.peringatan()).catch(() => {});
     if (wantId) { const iv = setInterval(() => { if (S.docs.has(wantId)) { clearInterval(iv); if (S.view === 'papan') openRecord(wantId); } else if (S.gotDefinitive) clearInterval(iv); }, 300); setTimeout(() => clearInterval(iv), 15000); }
@@ -1403,5 +1408,6 @@ const Sintesis = initSintesis(R); R.Sintesis = Sintesis;
 const Bengkel = initBengkel(R); R.Bengkel = Bengkel;
 const Kumpulan = initKumpulan(R); R.Kumpulan = Kumpulan;
 const Kalendar = initKalendar(R); R.Kalendar = Kalendar;
-if (TEST) window.__RSLR = { R, Flip, Harian, Peta, Web, Isi, Banding, Tulisan, Artikel, Sintesis, Bengkel, Kumpulan, Kalendar, S };
+const Mula = initMula(R); R.Mula = Mula;
+if (TEST) window.__RSLR = { R, Flip, Harian, Peta, Web, Isi, Banding, Tulisan, Artikel, Sintesis, Bengkel, Kumpulan, Kalendar, Mula, S };
 start();
