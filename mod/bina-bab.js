@@ -1051,11 +1051,13 @@ const jd = () => 'Jadual ' + isi('nombor jadual');
 const rjh = () => 'Rajah ' + isi('nombor rajah');
 /* Huruf pertama dikecilkan hanya bagi perkataan biasa; singkatan (KD, PPDO) dan slot [ISI: ...] dikekalkan. */
 const kecilAwal = s => { s = String(s || ''); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-/* Ayat keputusan hipotesis. Dalam bentuk nol, laluan yang signifikan bermaksud hipotesis nol ditolak. */
-function putusanH(t, r, sig) {
+/* Kata keputusan hipotesis. Dalam bentuk nol, dapatan yang signifikan bermaksud hipotesis nol ditolak.
+   Digunakan oleh Bab 4 dan Bab 5 supaya kedua-dua bab memberikan keputusan yang sama. */
+function kataPutusan(t, sig) {
   const nol = (t.gaya || {}).hipotesis === 'nol';
-  return `Oleh itu, hipotesis ${r.label} ${sig == null ? isi(nol ? 'ditolak atau gagal ditolak' : 'disokong atau tidak disokong') : nol ? (sig ? 'ditolak' : 'gagal ditolak') : (sig ? 'disokong' : 'tidak disokong')}.`;
+  return sig == null ? isi(nol ? 'ditolak atau gagal ditolak' : 'disokong atau tidak disokong') : nol ? (sig ? 'ditolak' : 'gagal ditolak') : (sig ? 'disokong' : 'tidak disokong');
 }
+const putusanH = (t, r, sig) => `Oleh itu, hipotesis ${r.label} ${kataPutusan(t, sig)}.`;
 function ayatTahapB4(t, v) {
   const u = v.unit || 'dimensi';
   return [ayatTahap(t, v), `${awal(u)} ${isi(u + ' tertinggi')} memperoleh min tertinggi (${isi('min dan sisihan piawai')}), manakala ${u} ${isi(u + ' terendah')} memperoleh min terendah (${isi('min dan sisihan piawai')}).`, `Min dan sisihan piawai bagi setiap ${u} ditunjukkan dalam ${jd()}.`];
@@ -1362,12 +1364,12 @@ P['b5.laluan'] = ({ t, m, k, a1, D }) => {
   const r = jajaran(t).find(x => x.k === a1); if (!r) return null; const dl = ayatDapatanLaluan(t, r); const a = r.dari.sing || r.dari.nama, b = r.ke.sing || r.ke.nama; const te = (t.teori || []).filter(x => (x.nama || '').trim());
   const teori = te.length ? te[0].nama : isi('teori sandaran'); const g = [];
   if (dl.status === 'tidak') {
-    g.push({ label: 'Dapatan', ayat: [dl.ayat, `Oleh itu, hipotesis ${r.label} tidak disokong.`] });
+    g.push({ label: 'Dapatan', ayat: [dl.ayat, putusanH(t, r, false)] });
     g.push({ label: 'Kedudukan berbanding jangkaan', saham: 2, ayat: [`Dapatan ini tidak selari dengan jangkaan teori dan dengan ${isi('kajian lepas yang menyokong hubungan ini, seperti yang disorot dalam Bab 2')}.`, `Dapatan yang serupa dilaporkan oleh ${isi('Pengarang (Tahun)')}, yang ${isi('dapatan dan latar')}.`] });
     g.push({ label: 'Penjelasan yang munasabah', saham: 3, ayat: ['Terdapat beberapa penjelasan yang munasabah.', `Pertama, ${isi('penjelasan konteks')}.`, `Kedua, ${isi('penjelasan pengukuran atau kaedah')}.`].concat(m.M && r.ke === m.Y && r.dari !== m.M ? [`Ketiga, pengaruh ${a} mungkin disalurkan melalui ${m.M.sing || m.M.nama}, seperti yang dibincangkan dalam subseksyen perantara.`] : []) });
     g.push({ label: 'Pendirian pengkaji', ayat: [`${D} berpendapat dapatan ini tidak menafikan kepentingan ${a}, sebaliknya menunjukkan ${isi('syarat atau saluran yang perlu wujud')}.`] });
   } else {
-    g.push({ label: 'Dapatan', ayat: dl.status ? [dl.ayat, `Oleh itu, hipotesis ${r.label} disokong.`] : [dl.ayat] });
+    g.push({ label: 'Dapatan', ayat: dl.status ? [dl.ayat, putusanH(t, r, true)] : [dl.ayat] });
     g.push({ label: 'Tafsiran: apa maknanya', ayat: [`Dapatan ini bermaksud ${isi('tafsiran dalam bahasa amalan, contohnya semakin tinggi ' + a + ', semakin tinggi ' + b)}.`] });
     g.push({ label: 'Perbandingan dengan kajian lepas', saham: 3, ayat: [`Dapatan ini selari dengan ${isi('Pengarang A (Tahun)')} dan ${isi('Pengarang B (Tahun)')}, yang melaporkan ${isi('dapatan serupa dan latarnya')}.`, `Walau bagaimanapun, dapatan ini berbeza daripada ${isi('Pengarang C (Tahun)')}, yang ${isi('dapatan berbeza')}.`, `Perbezaan ini mungkin berpunca daripada ${isi('konteks, pengukuran atau kaedah')}.`] });
     g.push({ label: 'Penjelasan teori', saham: 2, ayat: [`Dari sudut ${teori}, dapatan ini dijangka kerana ${isi('mekanisme teori dalam satu hingga dua ayat')}.`] });
@@ -1389,11 +1391,11 @@ P['b5.perantara'] = ({ t, m, k, kd, D }) => {
   const x = r.dari.sing || r.dari.nama, y = r.ke.sing || r.ke.nama, md = r.melalui.sing || r.melalui.nama; const tip = kd.tipologi || isi('tipologi dan sumbernya');
   const dapat = [da.ayat]; const makna = [];
   if (z.lengkap) {
-    if (z.jenis === 'pelengkap') { dapat.push(`Kesan langsung ${x} terhadap ${y} kekal signifikan dan searah dengan kesan tidak langsung.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.pelengkap}, dan hipotesis ${r.label} disokong.`); makna.push(`Corak ini bermaksud ${md} menyalurkan sebahagian pengaruh ${x}, manakala sebahagian lagi sampai kepada ${y} secara langsung atau melalui perantara lain yang tidak diukur dalam kajian ini.`); }
-    else if (z.jenis === 'bersaing') { dapat.push(`Kesan langsung ${x} terhadap ${y} juga signifikan, tetapi berlawanan arah dengan kesan tidak langsung.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.bersaing}, dan hipotesis ${r.label} disokong.`); makna.push(`Corak ini menandakan wujudnya ${isi('mekanisme lain yang berlawanan arah')} yang wajar diteliti dalam kajian lanjutan.`); }
-    else if (z.jenis === 'taklangsung') { dapat.push(`Kesan langsung ${x} terhadap ${y} tidak signifikan.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.taklangsung}, dan hipotesis ${r.label} disokong.`); makna.push(`Corak ini bermaksud pengaruh ${x} terhadap ${y} disalurkan melalui ${md}; tanpa ${md}, ${x} tidak membawa perubahan yang signifikan kepada ${y}.`); }
-    else if (z.jenis === 'langsung') { dapat.push(`Kesan langsung ${x} terhadap ${y} pula signifikan.`, `Mengikut tipologi ${tip}, corak ini bukan pengantaraan, dan hipotesis ${r.label} tidak disokong.`); makna.push(`Corak ini bermaksud ${x} mempengaruhi ${y} tanpa melalui ${md}, maka ${isi('saluran lain yang mungkin, atau sebab ' + md + ' tidak berfungsi sebagai saluran dalam konteks ini')}.`); }
-    else { dapat.push(`Kesan langsung ${x} terhadap ${y} juga tidak signifikan.`, `Mengikut tipologi ${tip}, tiada kesan dan tiada pengantaraan ditemui, dan hipotesis ${r.label} tidak disokong.`); makna.push(`Dapatan ini menuntut ${D.toLowerCase()} menyemak semula ${isi('andaian teori atau pengukuran yang mungkin menjelaskan ketiadaan kesan')}.`); }
+    if (z.jenis === 'pelengkap') { dapat.push(`Kesan langsung ${x} terhadap ${y} kekal signifikan dan searah dengan kesan tidak langsung.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.pelengkap}, dan hipotesis ${r.label} ${kataPutusan(t, true)}.`); makna.push(`Corak ini bermaksud ${md} menyalurkan sebahagian pengaruh ${x}, manakala sebahagian lagi sampai kepada ${y} secara langsung atau melalui perantara lain yang tidak diukur dalam kajian ini.`); }
+    else if (z.jenis === 'bersaing') { dapat.push(`Kesan langsung ${x} terhadap ${y} juga signifikan, tetapi berlawanan arah dengan kesan tidak langsung.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.bersaing}, dan hipotesis ${r.label} ${kataPutusan(t, true)}.`); makna.push(`Corak ini menandakan wujudnya ${isi('mekanisme lain yang berlawanan arah')} yang wajar diteliti dalam kajian lanjutan.`); }
+    else if (z.jenis === 'taklangsung') { dapat.push(`Kesan langsung ${x} terhadap ${y} tidak signifikan.`, `Mengikut tipologi ${tip}, corak ini ialah ${JENIS_PENGANTARAAN.taklangsung}, dan hipotesis ${r.label} ${kataPutusan(t, true)}.`); makna.push(`Corak ini bermaksud pengaruh ${x} terhadap ${y} disalurkan melalui ${md}; tanpa ${md}, ${x} tidak membawa perubahan yang signifikan kepada ${y}.`); }
+    else if (z.jenis === 'langsung') { dapat.push(`Kesan langsung ${x} terhadap ${y} pula signifikan.`, `Mengikut tipologi ${tip}, corak ini bukan pengantaraan, dan hipotesis ${r.label} ${kataPutusan(t, false)}.`); makna.push(`Corak ini bermaksud ${x} mempengaruhi ${y} tanpa melalui ${md}, maka ${isi('saluran lain yang mungkin, atau sebab ' + md + ' tidak berfungsi sebagai saluran dalam konteks ini')}.`); }
+    else { dapat.push(`Kesan langsung ${x} terhadap ${y} juga tidak signifikan.`, `Mengikut tipologi ${tip}, tiada kesan dan tiada pengantaraan ditemui, dan hipotesis ${r.label} ${kataPutusan(t, false)}.`); makna.push(`Dapatan ini menuntut ${D.toLowerCase()} menyemak semula ${isi('andaian teori atau pengukuran yang mungkin menjelaskan ketiadaan kesan')}.`); }
   } else makna.push(`Corak ini bermaksud ${isi('makna jenis pengantaraan yang ditemui')}.`);
   const nota = []; if (!z.lengkap) nota.push('Isi kesan tidak langsung, selang keyakinan dan kesignifikanan kesan langsung dalam bahagian "Keputusan kajian" supaya jenis pengantaraan ditentukan secara automatik.'); if (z.tandaTidakPasti) nota.push('Arah kesan langsung atau kesan tidak langsung tidak diisi. Sistem menganggap kedua-duanya searah (pengantaraan pelengkap); isi kedua-dua pekali untuk mengesahkannya.');
   semakPerantara(t, r).forEach(x => nota.push(x));
